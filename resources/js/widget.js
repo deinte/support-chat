@@ -375,7 +375,8 @@
         if (!S.cfg || !body || S.sending) return false;
 
         const el = S.el;
-        const email = el && !S.cfg.identified && !S.emailKnown ? el.email.value.trim() : '';
+        // An address typed in the email card but not saved goes along with the next message.
+        const email = el && !S.cfg.identified && !S.emailKnown ? el.noticeEmail.value.trim() : '';
 
         S.sending = true;
         S.error = null;
@@ -398,7 +399,12 @@
             adoptConversation(conversation);
             mergeMessages([message.id ? message : { ...message, id: 'local-' + Date.now() }]);
             S.fetched = true;
-            if (email && S.el) S.el.email.value = '';
+            if (email && S.el) {
+                S.el.noticeEmail.value = '';
+                session.del('email');
+                S.emailKnown = true;
+                S.emailSaved = true;
+            }
             render();
             scrollToEnd();
             schedulePoll(true);
@@ -429,8 +435,13 @@
             S.emailKnown = true;
             S.emailSaved = true;
             S.emailError = '';
+            el.noticeEmail.value = '';
+            session.del('email');
             if (S.conversation) S.conversation = { ...S.conversation, email_known: true };
             if (isObject(response.data) && isObject(response.data.conversation)) adoptConversation(response.data.conversation);
+            render();
+            el.input.focus({ preventScroll: true }); // the field it came from is gone
+            return;
         } else {
             S.emailError = errorFrom(response).message;
         }
@@ -799,13 +810,18 @@
             el.noticeError,
         );
         el.notice = h('div', { class: 'sc-notice', role: 'status', hidden: true }, el.noticeText, el.noticeForm);
+        el.noticeEmail.value = session.get('email') || '';
+        el.noticeEmail.addEventListener('input', () => {
+            if (el.noticeEmail.value) session.set('email', el.noticeEmail.value);
+            else session.del('email');
+        });
 
         el.quick = h(
             'div',
             { class: 'sc-quick', role: 'group', 'aria-label': copy('quick_replies_label') || null, hidden: true },
             c.quickReplies.map((reply) => h('button', { type: 'button', class: 'sc-chip', 'data-reply': reply, text: reply, onclick: () => send(reply) })),
         );
-        el.scroller = h('div', { class: 'sc-body' }, el.list, el.notice, el.quick);
+        el.scroller = h('div', { class: 'sc-body' }, el.list, el.quick, el.notice);
 
         el.alertText = h('p', { class: 'sc-alert-text' });
         el.alertFallback = h('a', { class: 'sc-alert-mail' });
@@ -820,23 +836,6 @@
                 el.alertFallback,
                 h('button', { type: 'submit', class: 'sc-chip sc-chip--small', text: copy('retry') }),
             ),
-        );
-
-        el.email = h('input', {
-            class: 'sc-input',
-            id: 'sc-email',
-            type: 'email',
-            inputmode: 'email',
-            autocomplete: 'email',
-            placeholder: copy('email_placeholder') || null,
-            'aria-describedby': 'sc-email-hint',
-        });
-        el.emailBox = h(
-            'div',
-            { class: 'sc-email', hidden: true },
-            h('label', { class: 'sc-label', for: 'sc-email', text: copy('email_label') }),
-            el.email,
-            h('p', { class: 'sc-hint', id: 'sc-email-hint', text: copy('email_hint') }),
         );
 
         el.input = h('textarea', {
@@ -863,7 +862,6 @@
                 },
             },
             el.alert,
-            el.emailBox,
             h('div', { class: 'sc-row' }, el.input, el.send),
             el.honeypot,
             privacy
@@ -903,9 +901,6 @@
             if (el.input.value) session.set('draft', el.input.value);
             else session.del('draft');
             autosize();
-            const emailWasHidden = el.emailBox.hidden;
-            renderNotice();
-            if (emailWasHidden && !el.emailBox.hidden) scrollToEnd();
         });
         el.input.addEventListener('keydown', (event) => {
             const coarse = window.matchMedia('(pointer: coarse)').matches; // on touch, Enter is a newline
@@ -971,6 +966,8 @@
         const availability = S.availability === 'online' || S.availability === 'away' ? S.availability : null;
         const statusText = availability ? copy(availability) : '';
 
+        // Follow new content only when the visitor was already reading the end.
+        const nearBottom = el.scroller.scrollHeight - el.scroller.scrollTop - el.scroller.clientHeight < 80;
         el.wrap.classList.toggle('sc--open', S.open);
         el.panel.hidden = !S.open;
         el.scrim.hidden = !S.open;
@@ -1024,6 +1021,7 @@
             el.teaserLive.textContent = teaser.message;
         }
         if (!teaser) el.teaserLive.textContent = '';
+        if (nearBottom) scrollToEnd();
     }
 
     function renderMessages() {
@@ -1037,7 +1035,6 @@
             items.push({ id: 'closed:' + S.conversation.id, author: 'system', body: copy('closed_notice'), created_at: null });
         }
 
-        const nearBottom = el.scroller.scrollHeight - el.scroller.scrollTop - el.scroller.clientHeight < 80;
         const keys = new Set();
         let previous = null;
         items.forEach((message, index) => {
@@ -1061,7 +1058,6 @@
                 S.nodes.delete(key);
             }
         }
-        if (nearBottom) scrollToEnd();
     }
 
     function messageNode(message) {
@@ -1083,27 +1079,31 @@
         );
     }
 
+    // One card at the end of the message list carries every email prompt, so there is only
+    // ever one email field: the optional offer after the first visitor message, the
+    // reply-time notice (with the field while no email is known), and the saved line.
     function renderNotice() {
         const el = S.el;
         if (!el) return;
-        const overdue = S.conversation !== null && replyOverdue();
-        const askEmail = overdue && !S.cfg.identified && !S.emailKnown;
+        const c = S.conversation;
+        const active = c !== null && c.status !== 'closed';
+        const anonymous = !S.cfg.identified && !S.emailKnown;
+        const overdue = active && replyOverdue();
+        const asked = active && S.messages.some((message) => message.author === 'visitor');
+        const ask = anonymous && asked;
         const wasHidden = el.notice.hidden;
-        const message = askEmail
-            ? copy('reply_time_notice_no_email')
-            : S.emailSaved
-              ? copy('email_saved') || copy('reply_time_notice')
-              : copy('reply_time_notice');
 
-        el.notice.hidden = !overdue || !message;
+        let message = '';
+        if (S.emailSaved && active) message = copy('email_saved') || (overdue ? copy('reply_time_notice') : '');
+        else if (overdue) message = anonymous ? copy('reply_time_notice_no_email') : copy('reply_time_notice');
+        else if (ask) message = copy('email_hint');
+
+        el.notice.hidden = !message;
+        el.notice.classList.toggle('sc-notice--quiet', !ask && !overdue);
         if (el.noticeText.textContent !== message) el.noticeText.textContent = message;
-        el.noticeForm.hidden = !askEmail;
+        el.noticeForm.hidden = !ask || !message;
         el.noticeError.hidden = !S.emailError;
         el.noticeError.textContent = S.emailError;
-        // One email field at a time: the composer's optional field gives way to the notice.
-        // Offered once the visitor starts writing, so the empty panel stays a chat, not a form.
-        const writing = el.input.value.trim() !== '' || S.conversation !== null || S.error !== null;
-        el.emailBox.hidden = S.cfg.identified || S.emailKnown || askEmail || !writing;
         if (wasHidden && !el.notice.hidden) scrollToEnd();
     }
 

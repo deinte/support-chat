@@ -417,8 +417,9 @@ nothing (or drops the element), never a fallback text.
 | `placeholder` | Composer placeholder and accessible name |
 | `you` | Screen-reader prefix of visitor messages (staff messages use `agent.name`) |
 | `unread` | Screen-reader unread count, `:count` replaced |
-| `email_label`, `email_placeholder`, `email_hint` | Optional email field for anonymous visitors |
-| `email_save`, `email_saved` | Inline email field of the no-email notice and its confirmation |
+| `email_hint` | Text of the email card after the visitor's first message |
+| `email_label`, `email_placeholder` | Accessible name and placeholder of the email card's field |
+| `email_save`, `email_saved` | Save button of the email card, and the line it collapses to |
 | `reply_time_notice`, `reply_time_notice_no_email` | See "Live chat versus email fallback" |
 | `privacy_note`, `privacy_link` | Note under the composer; `privacy_link` is the text of the `privacy_url` link |
 | `error_generic` | Any failure without a package message (network, 419, 5xx other than 502) |
@@ -461,8 +462,15 @@ Behaviour the widget must honour:
   `fallback_email`, as a `mailto:` link) is shown; anything else shows
   `copy.error_generic`. The typed text is kept and a retry button resubmits it.
 - Composer: Enter sends and Shift+Enter adds a line, except on coarse pointers, where
-  Enter is a newline. The optional email field for anonymous visitors appears once they
-  start typing or have a conversation, and gives way to the no-email notice's inline field.
+  Enter is a newline. The footer holds only the composer and the privacy note.
+- Email card: anonymous visitors without a known email get one compact card at the end of
+  the message list, after their first message: `copy.email_hint` with an email field and
+  `copy.email_save`. Once the reply window passes, the same card shows
+  `copy.reply_time_notice_no_email` with the same field (with a known email:
+  `copy.reply_time_notice`, no field). So there is only ever one email field. Save posts
+  to `POST email`; an address typed but not saved is sent as `email` with the next
+  message. Either way the card collapses to the `copy.email_saved` line. Identified
+  visitors and visitors whose email is known never see the field.
 - Quick replies show until the visitor has sent that exact text in the current
   conversation, and are hidden while a reply is awaited.
 - Public API: `window.SupportChat.open()`, `.close()`, `.toggle()`, `.send(text)`. Any
