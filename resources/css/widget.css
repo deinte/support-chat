@@ -1,0 +1,917 @@
+/*
+ * Support chat widget styles. Loaded inside the widget's shadow root, so nothing here
+ * can reach the host page and host styles (Tailwind preflight included) cannot reach in.
+ *
+ * Theme: the host sets any of the --sc-* custom properties below in the root element's
+ * style attribute; inline styles on the host element win over these :host defaults.
+ * The list is documented in docs/architecture.md ("Theme variables").
+ */
+
+:host {
+    all: initial;
+    display: block;
+
+    --sc-font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    --sc-text: #1f1f24;
+    --sc-text-muted: #55555f;
+    --sc-canvas: #f4f4f6;
+    --sc-surface: #ffffff;
+    --sc-border: rgba(31, 31, 36, 0.12);
+    --sc-border-strong: rgba(31, 31, 36, 0.3);
+    --sc-primary: #1f1f24;
+    --sc-primary-hover: #3a3a42;
+    --sc-on-primary: #ffffff;
+    --sc-accent: #e9e9ee;
+    --sc-on-accent: #1f1f24;
+    --sc-highlight: #c62828;
+    --sc-on-highlight: #ffffff;
+    --sc-focus: #2557d6;
+    --sc-online: #2e7d32;
+    --sc-away: #b26a00;
+    --sc-error: #b3261e;
+    --sc-radius: 16px;
+    --sc-radius-message: 18px;
+    --sc-radius-button: 999px;
+    --sc-radius-field: 12px;
+    --sc-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 12px 32px rgba(0, 0, 0, 0.12);
+    --sc-scrim: rgba(0, 0, 0, 0.4);
+    --sc-z: 1000;
+    --sc-panel-width: 380px;
+    --sc-bubble-size: 56px;
+}
+
+/* ------------------------------------------------------------------ base */
+
+.sc {
+    --sc-side: 20px;
+    --sc-bottom: 20px;
+    --sc-right: calc(var(--sc-side) + env(safe-area-inset-right, 0px));
+    --sc-above-bubble: calc(var(--sc-bottom) + var(--sc-bubble-size) + 12px);
+
+    font-family: var(--sc-font);
+    font-size: 15px;
+    line-height: 1.45;
+    color: var(--sc-text);
+    text-align: left;
+    -webkit-font-smoothing: antialiased;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+}
+
+.sc *,
+.sc *::before,
+.sc *::after {
+    box-sizing: border-box;
+}
+
+.sc[hidden],
+.sc [hidden] {
+    display: none !important;
+}
+
+.sc :where(button) {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.sc :where(input, textarea) {
+    font: inherit;
+    color: inherit;
+    margin: 0;
+}
+
+.sc :where(h2, p, ol) {
+    margin: 0;
+    padding: 0;
+}
+
+.sc :where(ol) {
+    list-style: none;
+}
+
+.sc :where(a) {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    text-decoration-thickness: 1px;
+}
+
+.sc :where(svg) {
+    display: block;
+    width: 20px;
+    height: 20px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.sc :focus {
+    outline: none;
+}
+
+.sc :focus-visible {
+    outline: 2px solid var(--sc-focus);
+    outline-offset: 2px;
+}
+
+.sc-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* Measures env(safe-area-inset-bottom) for the placement script. */
+.sc-probe {
+    position: fixed;
+    left: 0;
+    bottom: 0;
+    width: 0;
+    height: env(safe-area-inset-bottom, 0px);
+    visibility: hidden;
+    pointer-events: none;
+}
+
+/* ------------------------------------------------------------------ avatar */
+
+.sc-face {
+    position: relative;
+    display: block;
+    flex: none;
+    width: 44px;
+    height: 44px;
+}
+
+.sc-avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    border-radius: 50%;
+    background: var(--sc-accent);
+    color: var(--sc-on-accent);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1;
+}
+
+.sc-avatar img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.sc-dot {
+    position: absolute;
+    right: -1px;
+    bottom: -1px;
+    width: 13px;
+    height: 13px;
+    border: 2px solid var(--sc-surface);
+    border-radius: 50%;
+    background: var(--sc-online);
+}
+
+.sc-dot--away {
+    background: var(--sc-away);
+}
+
+/* ------------------------------------------------------------------ bubble */
+
+.sc-bubble {
+    position: fixed;
+    z-index: var(--sc-z);
+    right: var(--sc-right);
+    bottom: var(--sc-bottom);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: var(--sc-bubble-size);
+    min-width: var(--sc-bubble-size);
+    max-width: calc(100% - 2 * var(--sc-side));
+    padding: 6px;
+    border-radius: var(--sc-radius-button);
+    background: var(--sc-primary);
+    color: var(--sc-on-primary);
+    box-shadow: var(--sc-shadow);
+    transition:
+        bottom 0.2s ease,
+        background-color 0.15s ease,
+        transform 0.15s ease;
+}
+
+.sc .sc-bubble:hover {
+    background: var(--sc-primary-hover);
+}
+
+.sc .sc-bubble:active {
+    transform: scale(0.96);
+}
+
+.sc-bubble .sc-dot {
+    border-color: var(--sc-primary);
+}
+
+.sc-badge {
+    position: absolute;
+    top: -6px;
+    right: -8px;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 5px;
+    border: 2px solid var(--sc-primary);
+    border-radius: 999px;
+    background: var(--sc-highlight);
+    color: var(--sc-on-highlight);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 18px;
+    text-align: center;
+}
+
+.sc-bubble-label {
+    display: none;
+    min-width: 0;
+    padding-right: 14px;
+    overflow: hidden;
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.2;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.sc-bubble-x {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+}
+
+.sc-bubble-x svg {
+    width: 22px;
+    height: 22px;
+}
+
+/* ------------------------------------------------------------------ teaser */
+
+.sc-teaser {
+    position: fixed;
+    z-index: var(--sc-z);
+    right: var(--sc-right);
+    bottom: var(--sc-above-bubble);
+    display: flex;
+    align-items: flex-start;
+    width: max-content;
+    max-width: min(320px, calc(100% - 2 * var(--sc-side)));
+    border: 1px solid var(--sc-border);
+    border-radius: var(--sc-radius);
+    background: var(--sc-surface);
+    box-shadow: var(--sc-shadow);
+    animation: sc-rise 0.22s ease-out;
+    transition: bottom 0.2s ease;
+}
+
+.sc-teaser-open {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    min-height: 44px;
+    padding: 14px 2px 14px 14px;
+    border-radius: var(--sc-radius) 0 0 var(--sc-radius);
+    text-align: left;
+    font-size: 15px;
+    line-height: 1.4;
+}
+
+.sc-teaser .sc-face {
+    width: 36px;
+    height: 36px;
+}
+
+.sc-teaser .sc-avatar {
+    font-size: 14px;
+}
+
+.sc-teaser .sc-dot {
+    width: 11px;
+    height: 11px;
+}
+
+.sc-teaser-close {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin: 2px 2px 0 0;
+    border-radius: 50%;
+    color: var(--sc-text-muted);
+}
+
+.sc .sc-teaser-close:hover {
+    color: var(--sc-text);
+    background: var(--sc-canvas);
+}
+
+.sc-teaser-close svg {
+    width: 16px;
+    height: 16px;
+}
+
+/* ------------------------------------------------------------------ panel (bottom sheet first) */
+
+.sc-scrim {
+    position: fixed;
+    z-index: var(--sc-z);
+    inset: 0;
+    background: var(--sc-scrim);
+    touch-action: none;
+    animation: sc-fade 0.2s ease-out;
+}
+
+.sc-panel {
+    position: fixed;
+    z-index: var(--sc-z);
+    left: 0;
+    right: 0;
+    bottom: var(--sc-kb, 0px);
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 48px);
+    height: calc(var(--sc-vh, 100dvh) - max(48px, env(safe-area-inset-top, 0px) + 16px));
+    overflow: hidden;
+    border-top: 1px solid var(--sc-border);
+    border-radius: var(--sc-radius) var(--sc-radius) 0 0;
+    background: var(--sc-surface);
+    color: var(--sc-text);
+    animation: sc-sheet 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.sc .sc-panel:focus-visible {
+    outline: none;
+}
+
+.sc-panel::before {
+    content: '';
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    width: 36px;
+    height: 4px;
+    margin-left: -18px;
+    border-radius: 2px;
+    background: var(--sc-border-strong);
+}
+
+.sc-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    padding: 18px 8px 12px 16px;
+    border-bottom: 1px solid var(--sc-border);
+}
+
+.sc-head-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.sc-title {
+    overflow: hidden;
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.sc-subtitle {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    color: var(--sc-text-muted);
+    font-size: 13.5px;
+    line-height: 1.35;
+}
+
+.sc-status--sep::before {
+    content: '·';
+    margin: 0 6px;
+}
+
+.sc-close {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    color: var(--sc-text-muted);
+}
+
+.sc .sc-close:hover {
+    background: var(--sc-canvas);
+    color: var(--sc-text);
+}
+
+.sc-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    padding: 16px 14px 14px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--sc-canvas);
+}
+
+/* ------------------------------------------------------------------ messages */
+
+.sc-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.sc-msg {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+.sc-msg--end {
+    margin-bottom: 8px;
+}
+
+.sc-msg--visitor {
+    justify-content: flex-end;
+}
+
+.sc-msg--system {
+    justify-content: center;
+}
+
+.sc-msg-avatar {
+    flex: none;
+    width: 28px;
+    margin-bottom: 22px;
+    visibility: hidden;
+}
+
+.sc-msg-avatar .sc-face {
+    width: 28px;
+    height: 28px;
+}
+
+.sc-msg-avatar .sc-avatar {
+    font-size: 12px;
+}
+
+.sc-msg-avatar .sc-dot {
+    display: none;
+}
+
+.sc-msg--staff.sc-msg--end .sc-msg-avatar {
+    visibility: visible;
+}
+
+.sc-msg-main {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+    max-width: min(82%, 420px);
+}
+
+.sc-msg--visitor .sc-msg-main {
+    align-items: flex-end;
+}
+
+.sc-msg--system .sc-msg-main {
+    align-items: center;
+    max-width: 100%;
+}
+
+.sc-msg-body {
+    max-width: 100%;
+    padding: 10px 14px;
+    border-radius: var(--sc-radius-message);
+    font-size: 15px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.sc-msg--staff .sc-msg-body {
+    border: 1px solid var(--sc-border);
+    background: var(--sc-surface);
+}
+
+.sc-msg--staff.sc-msg--end .sc-msg-body {
+    border-bottom-left-radius: 6px;
+}
+
+.sc-msg--visitor .sc-msg-body {
+    background: var(--sc-primary);
+    color: var(--sc-on-primary);
+}
+
+.sc-msg--visitor.sc-msg--end .sc-msg-body {
+    border-bottom-right-radius: 6px;
+}
+
+.sc-msg--pending .sc-msg-body {
+    opacity: 0.6;
+}
+
+.sc-msg--system .sc-msg-body {
+    padding: 4px 8px;
+    color: var(--sc-text-muted);
+    font-size: 13px;
+    text-align: center;
+}
+
+.sc-time {
+    display: none;
+    margin-top: 4px;
+    padding: 0 4px;
+    color: var(--sc-text-muted);
+    font-size: 12px;
+    line-height: 1.3;
+}
+
+.sc-msg--end .sc-time:not(:empty) {
+    display: block;
+}
+
+.sc-msg--pending .sc-time {
+    visibility: hidden;
+}
+
+/* ------------------------------------------------------------------ quick replies, notice */
+
+.sc-quick {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-left: 36px;
+}
+
+.sc-chip {
+    max-width: 100%;
+    min-height: 44px;
+    padding: 10px 16px;
+    border: 1.5px solid var(--sc-border-strong);
+    border-radius: var(--sc-radius-button);
+    background: var(--sc-surface);
+    color: var(--sc-text);
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.25;
+    text-align: left;
+    transition:
+        background-color 0.15s ease,
+        border-color 0.15s ease;
+}
+
+.sc .sc-chip:hover {
+    border-color: var(--sc-accent);
+    background: var(--sc-accent);
+    color: var(--sc-on-accent);
+}
+
+.sc-chip--small {
+    align-self: flex-start;
+    font-size: 14px;
+    padding: 8px 16px;
+}
+
+.sc-notice {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+    border: 1px solid var(--sc-border);
+    border-radius: 16px;
+    background: var(--sc-surface);
+    color: var(--sc-text-muted);
+    font-size: 14px;
+    line-height: 1.45;
+    animation: sc-fade 0.2s ease-out;
+}
+
+.sc-inline-row {
+    display: flex;
+    gap: 8px;
+}
+
+.sc-inline-row .sc-input {
+    flex: 1;
+    min-width: 0;
+}
+
+.sc-button {
+    flex: none;
+    min-height: 44px;
+    padding: 0 18px;
+    border-radius: var(--sc-radius-button);
+    background: var(--sc-primary);
+    color: var(--sc-on-primary);
+    font-size: 15px;
+    font-weight: 500;
+}
+
+.sc .sc-button:hover {
+    background: var(--sc-primary-hover);
+}
+
+.sc-button:disabled {
+    opacity: 0.6;
+}
+
+.sc-field-error {
+    margin-top: 6px;
+    color: var(--sc-error);
+    font-size: 13px;
+}
+
+/* ------------------------------------------------------------------ composer */
+
+.sc-composer {
+    position: relative;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 12px max(10px, env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--sc-border);
+    background: var(--sc-surface);
+}
+
+.sc-email {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.sc-label {
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.3;
+}
+
+.sc-hint {
+    color: var(--sc-text-muted);
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.sc-input,
+.sc-textarea {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 14px;
+    border: 1.5px solid var(--sc-border-strong);
+    border-radius: var(--sc-radius-field);
+    background: var(--sc-surface);
+    color: var(--sc-text);
+    font-size: 16px; /* 16px keeps iOS from zooming in on focus */
+    line-height: 1.4;
+    appearance: none;
+}
+
+.sc-input::placeholder,
+.sc-textarea::placeholder {
+    color: var(--sc-text-muted);
+    opacity: 1;
+}
+
+.sc-input:focus,
+.sc-textarea:focus {
+    border-color: var(--sc-primary);
+}
+
+.sc .sc-input:focus-visible,
+.sc .sc-textarea:focus-visible {
+    outline: 2px solid var(--sc-focus);
+    outline-offset: 1px;
+}
+
+.sc-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+.sc-textarea {
+    flex: 1;
+    min-width: 0;
+    max-height: 132px;
+    overflow-y: auto;
+    resize: none;
+}
+
+.sc-send {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--sc-primary);
+    color: var(--sc-on-primary);
+}
+
+.sc .sc-send:hover {
+    background: var(--sc-primary-hover);
+}
+
+.sc-send:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.sc-hp {
+    position: absolute;
+    left: -10000px;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+
+.sc-alert {
+    display: flex;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--sc-border);
+    border-radius: 14px;
+    background: var(--sc-canvas);
+    font-size: 14px;
+    line-height: 1.45;
+}
+
+.sc-alert-icon {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--sc-error);
+    color: #ffffff;
+}
+
+.sc-alert-icon svg {
+    width: 16px;
+    height: 16px;
+    stroke-width: 2.5;
+}
+
+.sc-alert-main {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.sc-alert-mail {
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.sc-privacy {
+    color: var(--sc-text-muted);
+    font-size: 12.5px;
+    line-height: 1.4;
+    text-align: center;
+}
+
+/* ------------------------------------------------------------------ mobile vs desktop */
+
+@media (max-width: 639.98px) {
+    .sc--open .sc-bubble,
+    .sc--open .sc-teaser {
+        display: none;
+    }
+}
+
+@media (min-width: 640px) {
+    .sc-scrim {
+        display: none !important;
+    }
+
+    .sc-bubble-label:not(:empty) {
+        display: block;
+    }
+
+    .sc--open .sc-bubble .sc-face,
+    .sc--open .sc-bubble-label {
+        display: none;
+    }
+
+    .sc--open .sc-bubble-x {
+        display: flex;
+    }
+
+    .sc-panel {
+        left: auto;
+        right: var(--sc-right);
+        bottom: var(--sc-above-bubble);
+        width: min(var(--sc-panel-width), calc(100% - 2 * var(--sc-side)));
+        height: min(640px, calc(100vh - var(--sc-bottom) - var(--sc-bubble-size) - 36px));
+        height: min(640px, calc(100dvh - var(--sc-bottom) - var(--sc-bubble-size) - 36px));
+        border: 1px solid var(--sc-border);
+        border-radius: var(--sc-radius);
+        box-shadow: var(--sc-shadow);
+        transform-origin: bottom right;
+        animation: sc-rise 0.2s ease-out;
+    }
+
+    .sc-panel::before {
+        display: none;
+    }
+
+    .sc-head {
+        padding-top: 14px;
+    }
+
+    .sc-composer {
+        padding-bottom: 10px;
+    }
+}
+
+/* ------------------------------------------------------------------ motion */
+
+@keyframes sc-rise {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes sc-sheet {
+    from {
+        opacity: 0.6;
+        transform: translateY(40px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes sc-fade {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+.sc--still *,
+.sc--still *::before {
+    animation: none !important;
+    transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sc *,
+    .sc *::before,
+    .sc *::after {
+        animation: none !important;
+        transition: none !important;
+    }
+}

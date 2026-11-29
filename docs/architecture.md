@@ -31,6 +31,7 @@ packages/support-chat/
   resources/views/                 widget.blade.php, continue-expired.blade.php, mail/reply.blade.php
   resources/js/widget.js
   resources/css/widget.css
+  dev/                             static demo pages + dependency-free Node mock of the widget API (not shipped)
   routes/web.php                   widget API, assets, continue link (web middleware)
   routes/webhooks.php              Slack events (no web middleware, signature-verified)
   src/
@@ -178,7 +179,7 @@ Widget routes (`web` middleware, CSRF as usual, JSON in and out):
 | `GET {prefix}/conversation?after={messageId}` | `conversation` | Current conversation and its messages (only those after `after` when given). Touches `last_seen_at` |
 | `POST {prefix}/messages` | `messages.store` | Send a visitor message. Starts the conversation and the Slack thread on the first one |
 | `POST {prefix}/read` | `read` | Sets `visitor_last_read_at` to now. 204 |
-| `POST {prefix}/email` | `email` | `{email}`: stores the address on the current conversation |
+| `POST {prefix}/email` | `email` | `{email}`: stores the address on the current conversation. 200 `{conversation}`, 422 `{message, errors}` |
 | `POST {prefix}/proactive` | `proactive` | `{key, action}` with action `shown`, `dismissed` or `accepted`. Persists only for identified users. 204 |
 | `GET {prefix}/continue/{conversation:public_id}` | `continue` | Signed. Sets the visitor cookie, redirects to `continue.redirect_to` with `?support-chat=open` |
 | `GET {prefix}/assets/{file}` | `asset` | `widget.{hash}.js` and `widget.{hash}.css`, immutable cache headers |
@@ -310,15 +311,28 @@ inline email field instead.
 ## Widget
 
 `<x-support-chat::widget />` renders nothing unless `SupportChat::active()`. When active
-it outputs the stylesheet link, one root element, a JSON bootstrap script and the deferred
-script tag.
+it outputs one root element, a JSON bootstrap script and the deferred script tag:
 
-Bootstrap payload (`<script type="application/json" data-support-chat-config>`):
+```html
+<link rel="preload" as="style" href="{widget.{hash}.css}">          <!-- optional -->
+<div data-support-chat style="--sc-primary: #4A1F3D; --sc-font: 'Outfit', sans-serif">
+  <script type="application/json" data-support-chat-config>{...}</script>
+</div>
+<script src="{widget.{hash}.js}" defer></script>
+```
+
+The component does **not** output a page-level `<link rel="stylesheet">`: the widget renders
+inside a shadow root (see "Isolation"), where page stylesheets do not apply, so it loads
+the stylesheet itself from the payload's `stylesheet` URL. A `preload` hint is fine.
+
+Bootstrap payload (`<script type="application/json" data-support-chat-config>`, inside
+the root element):
 
 ```json
 {
   "endpoints": { "conversation": "", "messages": "", "read": "", "email": "", "proactive": "" },
   "csrf": "",
+  "stylesheet": "",
   "agent": { "name": "", "role": "", "avatar": "" },
   "availability": "online",
   "identified": false,
@@ -339,7 +353,78 @@ Bootstrap payload (`<script type="application/json" data-support-chat-config>`):
 The server resolves everything page-specific before rendering: only the triggers and the
 position offsets that match the current route or path are sent, and triggers an identified
 user has dismissed or exhausted are left out. `open` is true when the URL carries
-`?support-chat=open`.
+`?support-chat=open`; the widget removes that parameter with `history.replaceState`.
+`stylesheet` is the hashed `asset` URL of `widget.{hash}.css`. Before the first fetch the
+widget trusts `has_conversation` and `unread` for the bubble badge; every `GET
+conversation` response then replaces them (and `availability`). `server_time` gives the
+widget its clock offset, so the reply-window check does not depend on the visitor's clock.
+
+### Isolation
+
+The widget attaches an open shadow root to `[data-support-chat]` and builds all of its DOM
+there. Host CSS (Tailwind preflight, utilities, `[x-cloak]`, anything global) cannot select
+into it and widget CSS cannot leak out; `:host { all: initial }` stops inherited text
+styles. Custom properties do inherit through the boundary, which is exactly how theming
+works. Strict class namespacing was rejected because preflight's element selectors
+(`button`, `input`, `img`, `ol`) would still restyle the widget's elements.
+
+### Theme variables
+
+The host's `theme` config is rendered as `--sc-{name}` custom properties in the root
+element's `style` attribute. Every name has a neutral default in `widget.css`; unknown
+names are ignored.
+
+| Variable | Controls | Default |
+| --- | --- | --- |
+| `--sc-font` | Font stack for everything | system UI stack |
+| `--sc-text` | Primary text, staff bubble text | `#1f1f24` |
+| `--sc-text-muted` | Role line, timestamps, hints, notices, privacy note (keep ≥ 4.5:1 on `canvas` and `surface`) | `#55555f` |
+| `--sc-canvas` | Message area background, quiet hover backgrounds | `#f4f4f6` |
+| `--sc-surface` | Panel, teaser, staff bubbles, fields, chips | `#ffffff` |
+| `--sc-border` | Hairlines: panel and card borders, separators | 12% text |
+| `--sc-border-strong` | Field and chip outlines, sheet grabber | 30% text |
+| `--sc-primary` | Bubble, visitor bubbles, send and save buttons | `#1f1f24` |
+| `--sc-primary-hover` | Hover of the above | `#3a3a42` |
+| `--sc-on-primary` | Text and icons on `primary` | `#ffffff` |
+| `--sc-accent` | Avatar fallback background, chip hover | `#e9e9ee` |
+| `--sc-on-accent` | Text on `accent` | `#1f1f24` |
+| `--sc-highlight` | Unread badge | `#c62828` |
+| `--sc-on-highlight` | Badge text | `#ffffff` |
+| `--sc-focus` | Focus ring (2px, offset 2px) | `#2557d6` |
+| `--sc-online` / `--sc-away` | Availability dot | green / amber |
+| `--sc-error` | Failed-send icon, field errors | `#b3261e` |
+| `--sc-radius` | Panel and teaser corners | `16px` |
+| `--sc-radius-message` | Message bubble corners | `18px` |
+| `--sc-radius-button` | Bubble, chips, buttons | `999px` |
+| `--sc-radius-field` | Text fields | `12px` |
+| `--sc-shadow` | The one floating shadow: bubble, teaser, desktop panel | soft two-layer |
+| `--sc-scrim` | Backdrop behind the mobile sheet | 40% black |
+| `--sc-z` | `z-index` of every widget layer | `1000` |
+| `--sc-panel-width` | Desktop panel width | `380px` |
+| `--sc-bubble-size` | Bubble height (keep ≥ 44px) | `56px` |
+
+### Copy keys
+
+The widget has no strings of its own. It reads these `copy` keys; a missing key renders
+nothing (or drops the element), never a fallback text.
+
+| Key | Where |
+| --- | --- |
+| `bubble_label` | Bubble text on wide screens and the bubble's accessible name |
+| `greeting` | First staff-style message in the panel (a clicked teaser replaces it) |
+| `online`, `away` | Availability label in the header and the bubble's accessible name |
+| `close`, `dismiss`, `send` | Accessible names of the close, teaser-dismiss and send buttons |
+| `placeholder` | Composer placeholder and accessible name |
+| `you` | Screen-reader prefix of visitor messages (staff messages use `agent.name`) |
+| `unread` | Screen-reader unread count, `:count` replaced |
+| `email_label`, `email_placeholder`, `email_hint` | Optional email field for anonymous visitors |
+| `email_save`, `email_saved` | Inline email field of the no-email notice and its confirmation |
+| `reply_time_notice`, `reply_time_notice_no_email` | See "Live chat versus email fallback" |
+| `privacy_note`, `privacy_link` | Note under the composer; `privacy_link` is the text of the `privacy_url` link |
+| `error_generic` | Any failure without a package message (network, 419, 5xx other than 502) |
+| `retry` | Retry button of the failed-send state |
+| `quick_replies_label` | Accessible name of the quick-reply group |
+| `closed_notice` | Shown under a conversation that closed while the widget was mounted: `GET conversation` stops returning it, so the widget keeps the thread on screen, marks it closed and stops polling; the next message starts a new conversation |
 
 Behaviour the widget must honour:
 
@@ -348,8 +433,13 @@ Behaviour the widget must honour:
   renders may create horizontal overflow.
 - Bubble position: `position.bottom` / `bottom_mobile` (already resolved for this page)
   plus the measured height of any visible element matching an `avoid` selector that
-  overlaps the bubble's corner, so fixed bottom bars are never covered.
-- Dialog semantics: `role="dialog"`, labelled, focus moves into the panel on open, Tab is
+  overlaps the bubble's corner, so fixed bottom bars are never covered. Only matches that
+  are `position: fixed` or `sticky` (or sit inside such an element) count: an in-flow
+  match scrolls past the corner, and lifting for it would make the bubble jump. Matches
+  are re-measured every second, so a bar that appears later is picked up. The safe-area
+  inset is added on top. The teaser sits above the bubble and the desktop panel above
+  that, so both follow the lift.
+- Dialog semantics: `role="dialog"` with `aria-modal="true"`, labelled by `agent.name`, focus moves into the panel on open, Tab is
   trapped, Escape closes, focus returns to the bubble. `aria-live="polite"` on the message
   list. `prefers-reduced-motion` disables transitions.
 - All message text is inserted with `textContent`. `http(s)` URLs are linkified by
@@ -357,10 +447,24 @@ Behaviour the widget must honour:
 - Polling: `poll_seconds` while the panel is open and a reply is awaited, backing off to
   `poll_idle_seconds` and at most `poll_max_seconds`; paused while the tab is hidden;
   resumes on visibility. With `broadcast.enabled` and a global `window.Echo`, it listens
-  on `channel_prefix + conversation.id` and fetches on every event, and keeps a slow poll
-  as a safety net.
+  on `channel_prefix + conversation.id` for `.conversation.updated` (so
+  `ConversationUpdated::broadcastAs()` returns `conversation.updated`) and fetches on
+  every event, and keeps a `poll_max_seconds` poll as a safety net. Without a conversation
+  nothing polls.
 - Survives Livewire `wire:navigate` page swaps: it re-mounts when its root element is
-  replaced and never double-initialises.
+  replaced (on `livewire:navigated` and a one-second check) and never double-initialises
+  (a second evaluation of the script only re-mounts). Tab-session state lives in
+  `sessionStorage` under `support-chat:` (open panel, draft, trigger clocks, teasers shown,
+  teaser greeting); dismissals and the cooldown live in `localStorage` under the same
+  prefix.
+- Failed sends: only the `message` of a 422, 429 or 502 response (and the 502's
+  `fallback_email`, as a `mailto:` link) is shown; anything else shows
+  `copy.error_generic`. The typed text is kept and a retry button resubmits it.
+- Composer: Enter sends and Shift+Enter adds a line, except on coarse pointers, where
+  Enter is a newline. The optional email field for anonymous visitors appears once they
+  start typing or have a conversation, and gives way to the no-email notice's inline field.
+- Quick replies show until the visitor has sent that exact text in the current
+  conversation, and are hidden while a reply is awaited.
 - Public API: `window.SupportChat.open()`, `.close()`, `.toggle()`, `.send(text)`. Any
   element with `data-support-chat-open` opens the panel on click.
 
@@ -388,7 +492,12 @@ A trigger fires when either timing condition is met. Rules enforced by the widge
   `proactive.cooldown_hours` cooldown for every trigger (`localStorage`). For identified
   users the same is recorded server-side through `POST proactive` and applied when the
   bootstrap payload is built.
-- Clicking the teaser opens the panel with the teaser text as the greeting.
+- Clicking the teaser opens the panel with the teaser text as the greeting. That greeting
+  stays for the tab session on pages carrying the same trigger, and everywhere once a
+  conversation exists.
+- "First reached a matching page in this tab session" is remembered per trigger key in
+  `sessionStorage`, so the `after_seconds` clock keeps running across page swaps and
+  reloads.
 
 ## Abuse protection
 
