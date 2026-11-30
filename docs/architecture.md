@@ -27,7 +27,7 @@ packages/support-chat/
   docs/architecture.md             this file
   config/support-chat.php
   database/migrations/
-  lang/{en,nl}/support-chat.php    generic UI chrome only (send, close, errors)
+  lang/{en,nl}/support-chat.php    neutral strings: widget copy keys, API errors, Slack labels, fallback mail, expired page
   resources/views/                 widget.blade.php, continue-expired.blade.php, mail/reply.blade.php
   resources/js/widget.js
   resources/css/widget.css
@@ -51,6 +51,10 @@ packages/support-chat/
     Inbound/                       NullInboundEmailDriver, HandleInboundEmail
     Console/                       PruneConversations
     Testing/                       FakeSlackClient, FakeContextProvider (shipped for host tests)
+    Support/                       NullContextProvider, rate limiter, cookie, page matching, body cleaning
+    Events/                        ConversationUpdated (broadcast nudge)
+    Exceptions/                    SlackException (carries Slack's error code only)
+    View/Components/               Widget (`<x-support-chat::widget />`)
   tests/
 ```
 
@@ -128,7 +132,7 @@ Table names are prefixed `support_chat_`.
 | `name`, `email` | nullable |
 | `status` | `open` (waiting for staff), `waiting` (staff answered, waiting for visitor), `closed` |
 | `slack_channel`, `slack_thread_ts` | nullable until the thread exists; unique together |
-| `context` | JSON snapshot for staff: page URL, facts, admin URL, user agent family. No IP address |
+| `context` | JSON snapshot for staff: page URL, facts, admin URL, user agent family ("Safari on iOS", never the full string), and the locale the conversation started in (used for the fallback mail). No IP address |
 | `last_seen_at` | touched by every widget poll |
 | `visitor_last_read_at` | set when the panel shows the messages |
 | `last_visitor_message_at`, `last_staff_message_at` | nullable |
@@ -181,15 +185,15 @@ Widget routes (`web` middleware, CSRF as usual, JSON in and out):
 | `POST {prefix}/read` | `read` | Sets `visitor_last_read_at` to now. 204 |
 | `POST {prefix}/email` | `email` | `{email}`: stores the address on the current conversation. 200 `{conversation}`, 422 `{message, errors}` |
 | `POST {prefix}/proactive` | `proactive` | `{key, action}` with action `shown`, `dismissed` or `accepted`. Persists only for identified users. 204 |
-| `GET {prefix}/continue/{conversation:public_id}` | `continue` | Signed. Sets the visitor cookie, redirects to `continue.redirect_to` with `?support-chat=open` |
-| `GET {prefix}/assets/{file}` | `asset` | `widget.{hash}.js` and `widget.{hash}.css`, immutable cache headers |
+| `GET {prefix}/continue/{conversation}` | `continue` | Signed (`conversation` is the `public_id`). Sets the visitor cookie, redirects to `continue.redirect_to` with `?support-chat=open`. Expired, tampered, unsigned or unknown: the `continue-expired` page with status 403 (the same answer for all four, so the link reveals nothing) |
+| `GET {prefix}/assets/{file}` | `asset` | `widget.{hash}.js` and `widget.{hash}.css`, immutable cache headers. Outside the `web` group, so the year-long cached response carries no session cookie. An outdated hash (a page rendered before a deploy) gets the current file with `no-cache`; any other name is 404 |
 
 Webhook routes (no `web` group, so no session and no CSRF; throttled):
 
 | Method and path | Name | Behaviour |
 | --- | --- | --- |
 | `POST {prefix}/slack/events` | `slack.events` | Slack Events API. Signature-verified |
-| `POST {prefix}/inbound/email` | `inbound.email` | Hands the request to the `InboundEmailDriver`. 404 with the null driver |
+| `POST {prefix}/inbound/email` | `inbound.email` | Hands the request to the `InboundEmailDriver`. 404 when it returns null (always with the null driver), 204 once handled, 502 when Slack fails (so the mail provider retries) |
 
 ### `GET conversation` response
 
@@ -250,14 +254,15 @@ Outgoing:
 Incoming (`POST slack/events`):
 
 - `VerifySlackSignature`: HMAC-SHA256 over `v0:{timestamp}:{raw body}` with the signing
-  secret, constant-time compare, timestamps older than 5 minutes rejected. Failure is 403
+  secret, constant-time compare, timestamps more than 5 minutes old (or ahead) rejected, the 300-second edge accepted. Failure is 403
   with an empty body.
 - `url_verification` returns the challenge.
 - `event_callback` is acknowledged with 200 straight away and handed to the queued
   `ProcessSlackEvent` job.
 - A message event becomes a staff reply only when all of these hold: `type` is `message`;
   `subtype` is absent, `file_share` or `thread_broadcast`; it has no `bot_id` and its
-  `user` is not the bot itself; `channel` and `thread_ts` match a conversation; `ts`
+  `user` is not the bot itself (the bot's ids come from the event's `authorizations`
+  entries with `is_bot`, plus the optional `slack.bot_user_id`); `channel` and `thread_ts` match a conversation; `ts`
   differs from `thread_ts`; the text is not empty. Everything else is ignored: edits
   (`message_changed`), deletions, joins, `bot_message`, messages outside a thread.
 - Slack mrkdwn is flattened to plain text before storing (`<url|label>` becomes
@@ -270,7 +275,9 @@ Incoming (`POST slack/events`):
 
 When a staff reply is stored (`Actions\ReceiveStaffReply`):
 
-1. Status becomes `waiting`, `last_staff_message_at` is set.
+1. Status becomes `waiting`, `last_staff_message_at` is set. A reply in a closed
+   conversation's thread is stored but leaves it closed. A repeated `ts` (a Slack retry)
+   is ignored before any of the steps below.
 2. If broadcasting is enabled, `Events\ConversationUpdated` is broadcast on the public
    channel `support-chat.{public_id}`. The payload is empty: it is a nudge that makes the
    widget fetch through its normal, cookie-protected endpoint. Without broadcasting the
@@ -279,7 +286,7 @@ When a staff reply is stored (`Actions\ReceiveStaffReply`):
    - `Live` when the reply arrives within `live.reply_window_seconds` (default 300) of
      `last_visitor_message_at` **and** `last_seen_at` is within `live.presence_seconds`
      (default 45).
-   - `Async` otherwise.
+   - `Async` otherwise. Both bounds are inclusive (300 seconds is still live, 301 is not).
 4. `SendReplyFallback` is queued with a delay: `fallback.delay_seconds` (default 60) for
    `Async`, `fallback.live_unread_seconds` (default 600, `null` disables) for `Live`.
 
@@ -310,7 +317,8 @@ inline email field instead.
 
 ## Widget
 
-`<x-support-chat::widget />` renders nothing unless `SupportChat::active()`. When active
+`<x-support-chat::widget />` renders nothing unless `SupportChat::active()` (and both widget
+files exist). When active
 it outputs one root element, a JSON bootstrap script and the deferred script tag:
 
 ```html
@@ -512,7 +520,10 @@ A trigger fires when either timing condition is met. Rules enforced by the widge
 - Honeypot field `website`.
 - Rate limit `limits.per_minute` (default 6) and `limits.per_hour` (default 40) per
   visitor key (user id, else visitor token, else IP), plus a per-IP limit at twice those
-  values.
+  values. Only delivered messages count (not honeypot hits, duplicates or Slack
+  failures), and an anonymous visitor's first message counts against the visitor token
+  it created, so it and the messages that follow share one counter. 429 carries
+  `Retry-After`.
 - `limits.message_length` (default 2000). Bodies are trimmed and stripped of control
   characters; they are stored and rendered as plain text.
 - Duplicate guard `limits.duplicate_seconds` (default 30).
@@ -521,8 +532,11 @@ A trigger fires when either timing condition is met. Rules enforced by the widge
 
 `support-chat:prune` deletes conversations (and their messages) whose last activity is
 older than `retention.days` (default 365) and closes conversations idle for
-`retention.auto_close_days` (default 30). The service provider schedules it daily when the
-feature is active, so the host scheduler file is not touched.
+`retention.auto_close_days` (default 30). Last activity is the latest of `created_at`,
+`last_visitor_message_at` and `last_staff_message_at`; polls (`last_seen_at`) do not count.
+Proactive states untouched for `retention.days` are deleted too. The service provider
+registers it daily with a `when(SupportChat::active())` filter (config can change after
+boot), so the host scheduler file is not touched.
 
 ## Testing approach
 
