@@ -314,7 +314,7 @@ function bootstrap(page, req, url) {
             email_placeholder: 'naam@voorbeeld.be',
             email_hint: 'Zo krijg je mijn antwoord ook als je deze pagina sluit.',
             email_save: 'Bewaar',
-            email_saved: 'Top, ik mail je zodra ik geantwoord heb.',
+            email_saved: 'We antwoorden zo snel mogelijk. Duurt het toch wat langer, dan krijg je ons antwoord per mail.',
             reply_time_notice: 'Dante antwoordt meestal binnen een paar uur, we mailen je',
             reply_time_notice_no_email: 'Dante antwoordt meestal binnen een paar uur. Laat je e-mailadres achter, dan mailen we je het antwoord.',
             privacy_note: 'Je bericht komt rechtstreeks bij Dante terecht.',
