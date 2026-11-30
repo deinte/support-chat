@@ -1,0 +1,352 @@
+# deinte/support-chat
+
+A support chat bubble for Laravel apps. Each visitor conversation becomes one thread in a
+Slack channel. When someone on your team replies in that thread, the reply shows up in the
+visitor's widget. If the visitor has left, the reply is emailed with a signed "continue
+the chat" link.
+
+- No build step: the widget is plain ES2020 and CSS, served by a package route and rendered
+  in a shadow root, so your CSS and its CSS never meet.
+- Polling works out of the box. Broadcasting through Laravel Echo is optional.
+- Everything that depends on your app (who the visitor is, what staff should see, copy,
+  colours, opening hours) arrives through config and four small contracts.
+- Off by default. While it is off, or on without Slack configured, there is no widget
+  markup and every package route answers 404.
+
+The full contract (JSON shapes, status codes, widget behaviour) is in
+[`docs/architecture.md`](docs/architecture.md).
+
+## Install
+
+```bash
+composer require deinte/support-chat
+php artisan migrate
+php artisan vendor:publish --tag=support-chat-config   # optional
+```
+
+The service provider is auto-discovered. Optional publish tags: `support-chat-migrations`,
+`support-chat-views`, `support-chat-lang`.
+
+While the package lives inside a host repository, it is required through a Composer path
+repository:
+
+```json
+"repositories": [
+    { "type": "path", "url": "packages/support-chat", "options": { "reference": "config" } }
+],
+"require": { "deinte/support-chat": "^0.1" }
+```
+
+`packages/support-chat/composer.json` carries a fixed `"version": "0.1.0"` so the lock file
+entry is the same on every branch. Remove that `version` field when the package moves to its
+own repository and gets tags.
+
+### Host wiring
+
+1. Put the component in every layout where the bubble should appear, just before `</body>`:
+
+   ```blade
+   <x-support-chat::widget />
+   ```
+
+   It renders nothing while the feature is inactive.
+
+2. Bind your own `ContextProvider` (see below) so staff know who they are talking to.
+3. Make sure the scheduler runs (`php artisan schedule:run` every minute). The package
+   schedules `support-chat:prune` itself.
+4. Make sure a queue worker runs. The Slack event job and the fallback mail are queued.
+
+Package routes are registered in the service provider's `boot()`, before your own route
+files, so a catch-all such as `Route::any('/{any}')` never shadows them. If your app serves
+several hosts, set `SUPPORT_CHAT_DOMAIN` to pin the routes to one of them.
+
+The Slack webhook routes live outside the `web` middleware group (no session, no CSRF).
+If your app adds CSRF exceptions by path, nothing is needed for them.
+
+## Configuration
+
+| Key | Env | Default | Meaning |
+| --- | --- | --- | --- |
+| `enabled` | `SUPPORT_CHAT_ENABLED` | `false` | Master switch |
+| `queue` | `SUPPORT_CHAT_QUEUE` | `null` (app default) | Queue for the Slack event job, the fallback mail and broadcasts |
+| `routes.prefix` | `SUPPORT_CHAT_PREFIX` | `support-chat` | URL prefix of every package route |
+| `routes.domain` | `SUPPORT_CHAT_DOMAIN` | `null` | Restrict the routes to one host |
+| `routes.middleware` | | `['web']` | Middleware of the widget API, continue link |
+| `routes.webhook_per_minute` | | `600` | Throttle of the Slack and inbound webhooks, per IP |
+| `slack.bot_token` | `SLACK_SUPPORT_BOT_TOKEN` | | Bot token (`xoxb-…`) |
+| `slack.signing_secret` | `SLACK_SUPPORT_SIGNING_SECRET` | | Signing secret of the Slack app |
+| `slack.channel` | `SLACK_SUPPORT_CHANNEL` | | Channel id (`C…`) the threads go to |
+| `slack.timeout` | `SLACK_SUPPORT_TIMEOUT` | `5` | Seconds a visitor's request waits for Slack before 502 |
+| `slack.close_command` | | `!close` | A thread reply that is exactly this closes the conversation |
+| `slack.bot_user_id` | `SLACK_SUPPORT_BOT_USER_ID` | `null` | The bot's user id; optional, it is also read from every event |
+| `contracts.*` | | see below | Implementations of the contracts |
+| `live.reply_window_seconds` | `SUPPORT_CHAT_REPLY_WINDOW` | `300` | Reply window for live chat |
+| `live.presence_seconds` | `SUPPORT_CHAT_PRESENCE_SECONDS` | `45` | A visitor whose widget polled this recently is "here" |
+| `fallback_email` | `SUPPORT_CHAT_FALLBACK_EMAIL` | `null` | Shown as a mailto link when Slack is down |
+| `fallback.delay_seconds` | `SUPPORT_CHAT_FALLBACK_DELAY` | `60` | Grace period before an async reply is mailed |
+| `fallback.live_unread_seconds` | | `600` | A live reply still unread after this is mailed too; `null` disables |
+| `fallback.reply_to` | `SUPPORT_CHAT_REPLY_TO` | `null` | Reply-To of the fallback mail; `{conversation}` becomes the public id |
+| `fallback.mailer` | | `null` | Mailer to use; `null` is the default mailer |
+| `continue.link_days` | | `7` | Validity of the signed continue link |
+| `continue.redirect_to` | `SUPPORT_CHAT_CONTINUE_URL` | `/` | Where the continue link lands (`?support-chat=open` is appended) |
+| `availability.manual` | `SUPPORT_CHAT_AVAILABLE` | `null` | `true`/`false` forces online/away; unset is automatic |
+| `availability.timezone` | `SUPPORT_CHAT_TIMEZONE` | `APP_TIMEZONE` | Time zone of the opening hours |
+| `availability.hours` | `SUPPORT_CHAT_HOURS` | `null` | `"mon-fri 09:00-17:30; sat 10:00-12:00"` or `['mon' => ['09:00', '17:30'], 'sun' => null, …]` |
+| `availability.slack_user_ids` | `SUPPORT_CHAT_SLACK_USER_IDS` | `[]` | Comma-separated user ids for Slack presence |
+| `availability.cache_seconds` | | `60` | Cache of the presence lookup |
+| `broadcast.enabled` | `SUPPORT_CHAT_BROADCAST` | `false` | Push a nudge to the widget when a reply arrives |
+| `broadcast.channel_prefix` | | `support-chat.` | Public channel name prefix |
+| `limits.message_length` | | `2000` | Max characters per message |
+| `limits.per_minute` / `per_hour` | | `6` / `40` | Messages per visitor; twice that per IP |
+| `limits.duplicate_seconds` | | `30` | The same text again within this window is not resent |
+| `retention.days` | `SUPPORT_CHAT_RETENTION_DAYS` | `365` | Conversations inactive this long are deleted |
+| `retention.auto_close_days` | `SUPPORT_CHAT_AUTO_CLOSE_DAYS` | `30` | Conversations inactive this long are closed |
+| `timing.poll_seconds` | `SUPPORT_CHAT_POLL_SECONDS` | `4` | Fast poll while a reply is awaited |
+| `timing.poll_idle_seconds` / `poll_max_seconds` | | `20` / `60` | Back-off of the poll |
+| `agent.name` / `role` / `avatar` | | `null` | Header of the panel; `name` also signs the mail |
+| `copy` | | `[]` | Override any string of `lang/*/support-chat.php` by key |
+| `quick_replies` | | `[]` | Suggested first questions |
+| `privacy_url` | | `null` | Link under the composer |
+| `position` | | `side 20, bottom 20, bottom_mobile 16` | Bubble offsets in px; `avoid` selectors of fixed bars to stay above; `pages` overrides per route or path |
+| `proactive.*` | | see below | Proactive teasers |
+| `theme` | | `[]` | `['primary' => '#4A1F3D']` becomes `--sc-primary: #4A1F3D` on the widget root |
+
+Theme variable names and the copy keys the widget reads are listed in
+[`docs/architecture.md`](docs/architecture.md#theme-variables). English and Dutch defaults
+ship with the package; publish the lang files or use `copy` to change them.
+
+## Contracts
+
+Bind your own class in `config/support-chat.php` under `contracts`:
+
+| Contract | Key | Default |
+| --- | --- | --- |
+| `Contracts\ContextProvider` | `context_provider` | `Support\NullContextProvider` (everyone anonymous) |
+| `Contracts\Availability` | `availability` | `Availability\ScheduleAvailability` (or `Availability\SlackPresenceAvailability`) |
+| `Contracts\ReplyNotifier` | `reply_notifier` | `Mail\MailReplyNotifier` |
+| `Contracts\InboundEmailDriver` | `inbound_email_driver` | `Inbound\NullInboundEmailDriver` |
+| `Contracts\SlackClient` | `slack_client` | `Slack\HttpSlackClient` |
+
+### Context provider
+
+`facts` and `adminUrl` go to Slack only, never to the browser. Send only what staff need
+to help: no secrets, no tokens, no more personal data than necessary.
+
+```php
+use Deinte\SupportChat\Contracts\ContextProvider;
+use Deinte\SupportChat\Data\VisitorContext;
+use Illuminate\Http\Request;
+
+final class AppContextProvider implements ContextProvider
+{
+    public function resolve(Request $request, ?string $pageUrl = null): VisitorContext
+    {
+        $user = $request->user();
+
+        if ($user === null) {
+            return new VisitorContext;
+        }
+
+        return new VisitorContext(
+            userId: (string) $user->getKey(),
+            name: $user->name,
+            email: $user->email,
+            facts: [
+                'Account created' => $user->created_at->toDateString(),
+                'Subscription' => $user->subscription_status ?? 'none',
+            ],
+            adminUrl: url("/admin/users/{$user->getKey()}"),
+        );
+    }
+}
+```
+
+```php
+// config/support-chat.php
+'contracts' => [
+    'context_provider' => App\Support\AppContextProvider::class,
+    // ...
+],
+```
+
+### Reply notifier
+
+`notify(Conversation $conversation, Collection $messages, string $continueUrl)` receives
+the unread staff messages (oldest first) and a signed link. The default sends
+`Mail\StaffReplyMail` synchronously (the calling job is already queued). Replace it to
+send through another channel.
+
+### Testing in your app
+
+```php
+use Deinte\SupportChat\Data\VisitorContext;
+use Deinte\SupportChat\Testing\FakeContextProvider;
+use Deinte\SupportChat\Testing\FakeSlackClient;
+
+$slack = FakeSlackClient::install();
+FakeContextProvider::install(new VisitorContext(userId: '1', name: 'Test'));
+
+// ... exercise your page ...
+
+$slack->assertThreadStarted();
+$slack->failWith('channel_not_found'); // the next call throws a SlackException
+```
+
+## Proactive triggers
+
+```php
+'proactive' => [
+    'session_max' => 1,       // teasers per tab session
+    'cooldown_hours' => 24,   // after any teaser, before the next
+    'dismiss_days' => 30,     // a dismissed trigger stays away this long
+    'max_shows' => 3,         // identified users see one trigger at most this often
+    'triggers' => [
+        [
+            'key' => 'pricing',            // stable id
+            'routes' => ['pricing.*'],     // route-name patterns (Str::is)
+            'paths' => ['pricing'],        // path patterns (Request::is)
+            'after_seconds' => 30,         // after this long on matching pages, or null
+            'idle_seconds' => null,        // after this long without input, or null
+            'audience' => 'all',           // all | guest | auth
+            'message' => 'Questions about the plans?',
+        ],
+    ],
+],
+```
+
+Only triggers matching the current page and audience are sent to the browser. For
+identified visitors the server also leaves out dismissed, exhausted and cooling-down
+triggers (recorded through `POST {prefix}/proactive`). The widget enforces the rest:
+never while typing, clicking, with the panel open or with an existing conversation.
+
+## Slack
+
+### Handled and ignored events
+
+The app subscribes to `message.channels` (and `message.groups` for a private channel). A
+message becomes a staff reply only when:
+
+- `type` is `message` and `subtype` is absent, `file_share` or `thread_broadcast`;
+- it has no `bot_id` and its `user` is not the bot itself;
+- `channel` and `thread_ts` belong to a conversation and `ts` differs from `thread_ts`;
+- the text is not empty.
+
+Everything else is ignored: `message_changed`, `message_deleted`, `channel_join`,
+`bot_message`, top-level messages, other channels. `url_verification` is answered with
+the challenge. Slack retries are harmless: `(conversation, ts)` is unique. Requests are
+verified with the signing secret and refused (403) when older than five minutes.
+
+Staff text is flattened from mrkdwn to plain text. A reply of exactly `!close` closes the
+conversation; the visitor's next message starts a new thread.
+
+### App manifest
+
+```yaml
+display_information:
+  name: Support Chat
+  description: Website chat conversations, one thread per visitor
+features:
+  bot_user:
+    display_name: Support Chat
+    always_online: true
+oauth_config:
+  scopes:
+    bot:
+      - chat:write          # post thread starters and visitor messages
+      - channels:history    # receive message events in a public channel
+      - groups:history      # only needed for a private channel
+settings:
+  event_subscriptions:
+    request_url: https://example.com/support-chat/slack/events
+    bot_events:
+      - message.channels
+      - message.groups      # only needed for a private channel
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false
+```
+
+Optional: add the `users:read` bot scope when you use `SlackPresenceAvailability`, which
+reads `users.getPresence` for `SUPPORT_CHAT_SLACK_USER_IDS`.
+
+### Setup steps
+
+1. Create the app at <https://api.slack.com/apps> → **Create New App** → **From a
+   manifest**, pick the workspace and paste the manifest (with your own domain in
+   `request_url`; leave it for step 5 if the app is not deployed yet).
+2. Create or pick a channel, e.g. `#support`, and invite the bot: `/invite @Support Chat`.
+   Copy the channel id (channel details → bottom of the About tab, `C…`).
+3. **Install to Workspace**. Copy the **Bot User OAuth Token** (`xoxb-…`, under OAuth &
+   Permissions) and the **Signing Secret** (under Basic Information).
+4. Set the environment and enable the feature:
+
+   ```dotenv
+   SLACK_SUPPORT_BOT_TOKEN=xoxb-your-bot-token
+   SLACK_SUPPORT_SIGNING_SECRET=your-signing-secret
+   SLACK_SUPPORT_CHANNEL=C0123456789
+   SUPPORT_CHAT_ENABLED=true
+   ```
+
+5. Deploy, then under **Event Subscriptions** set the Request URL to
+   `https://your-app.example/support-chat/slack/events`. Slack sends a `url_verification`
+   request; the page shows **Verified** once the package has answered it. Save changes
+   (reinstall the app when Slack asks).
+
+## Live chat and the email fallback
+
+When a staff reply arrives:
+
+1. The conversation becomes `waiting` and, with broadcasting on, the widget is nudged.
+2. The reply is **live** when it arrives within `live.reply_window_seconds` (300) of the
+   visitor's last message **and** the visitor's widget polled within
+   `live.presence_seconds` (45). Both bounds are inclusive. Otherwise it is **async**.
+3. A fallback job is queued: after `fallback.delay_seconds` (60) for async replies, after
+   `fallback.live_unread_seconds` (600) for live ones.
+4. The job mails every staff message newer than the visitor's last read and not mailed
+   before, in one mail with a signed continue link. It sends nothing when the visitor
+   read them in the widget, or when the conversation has no email address.
+
+So a live reply the visitor reads never produces mail, an async reply is mailed after a
+short grace period, and several quick replies become one mail. Anonymous visitors can
+leave an address in the widget; identified visitors use the email from the context
+provider.
+
+## Broadcasting (optional)
+
+Polling is enough. For instant delivery:
+
+1. Configure a broadcaster (Reverb, Pusher, Ably) and load Laravel Echo on the page as
+   `window.Echo`.
+2. Set `SUPPORT_CHAT_BROADCAST=true`.
+
+The package then broadcasts `Events\ConversationUpdated` as `conversation.updated` on the
+public channel `support-chat.{public_id}` with an empty payload. It is only a nudge: the
+widget fetches through its normal cookie-protected endpoint, so the channel leaks nothing.
+The widget keeps a slow poll as a safety net.
+
+## Inbound email replies (not built in)
+
+With the default `NullInboundEmailDriver`, `POST {prefix}/inbound/email` answers 404 and
+visitors reply through the continue link. To let them answer the mail itself:
+
+1. Set `SUPPORT_CHAT_REPLY_TO` to an address that carries the conversation token, e.g.
+   `support+{conversation}@inbound.example.com` (`{conversation}` is replaced by the
+   conversation's public id).
+2. Route that address to an inbound provider (Postmark Inbound, Mailgun Routes, SES)
+   that posts to `https://your-app.example/support-chat/inbound/email`.
+3. Implement `Contracts\InboundEmailDriver::parse()`: verify the provider's signature,
+   take the public id from the recipient, the sender address, and the reply text without
+   the quoted history, and return `new InboundEmail($publicId, $from, $text)` (or `null`
+   to refuse). Bind it under `contracts.inbound_email_driver`.
+
+The package then posts the text into the conversation's Slack thread, but only when the
+sender matches the conversation's email and the conversation is still open.
+
+## Retention
+
+`support-chat:prune` runs daily while the feature is active. It deletes conversations
+and their messages after `retention.days` (365) without a message from either side, and
+closes conversations after `retention.auto_close_days` (30). Widget polls do not count
+as activity. The conversation stores no IP address and only the browser and OS family,
+never the full user agent. Logs carry the Slack error code and the conversation's public
+id, never a token or a message body.
