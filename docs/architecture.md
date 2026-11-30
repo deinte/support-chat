@@ -491,8 +491,10 @@ Behaviour the widget must honour:
   `copy.reply_time_notice_no_email` with the same field (with a known email:
   `copy.reply_time_notice`, no field). So there is only ever one email field. Save posts
   to `POST email`; an address typed but not saved is sent as `email` with the next
-  message. Either way the card collapses to the `copy.email_saved` line. Identified
-  visitors and visitors whose email is known never see the field.
+  message. Either way the card collapses to the `copy.email_saved` line, which stays
+  only while a reply is awaited: it goes away once staff has answered, and when the
+  address is saved with nothing awaited it shows for six seconds. Identified visitors and
+  visitors whose email is known never see the field.
 - Quick replies show until the visitor has sent that exact text in the current
   conversation, and are hidden while a reply is awaited.
 - Public API: `window.SupportChat.open()`, `.close()`, `.toggle()`, `.send(text)`. Any

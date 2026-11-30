@@ -25,6 +25,7 @@
     const STORAGE_PREFIX = 'support-chat:';
     const SVG_NS = 'http://www.w3.org/2000/svg';
     const URL_PATTERN = /\bhttps?:\/\/[^\s<>"']+/gi;
+    const EMAIL_SAVED_MS = 6000;
     const ICONS = {
         close: 'M6 6l12 12M18 6 6 18',
         send: 'M12 19V5M5.5 11.5 12 5l6.5 6.5',
@@ -79,7 +80,7 @@
         pending: null,
         error: null,
         emailKnown: false,
-        emailSaved: false,
+        emailSavedAt: 0,
         emailError: '',
         greeting: session.get('greeting'),
         teaser: null,
@@ -198,6 +199,21 @@
         const since = S.conversation && S.conversation.awaiting_reply_since;
         const time = since ? Date.parse(since) : NaN;
         return Number.isNaN(time) ? null : time;
+    }
+
+    // The saved line promises a mail for the answer still to come, so it stays only while a
+    // reply is awaited. Saved with nothing awaited, it confirms the save for a moment.
+    function markEmailSaved() {
+        S.emailKnown = true;
+        S.emailSavedAt = Date.now();
+        window.setTimeout(render, EMAIL_SAVED_MS + 50);
+    }
+
+    function emailSavedShown() {
+        if (!S.emailSavedAt) return false;
+        if (awaitingSince() !== null || Date.now() - S.emailSavedAt < EMAIL_SAVED_MS) return true;
+        S.emailSavedAt = 0; // answered: one confirmation per save
+        return false;
     }
 
     function replyOverdue() {
@@ -418,8 +434,7 @@
             if (email && S.el) {
                 S.el.noticeEmail.value = '';
                 session.del('email');
-                S.emailKnown = true;
-                S.emailSaved = true;
+                markEmailSaved();
             }
             render();
             scrollToEnd();
@@ -448,8 +463,7 @@
         const response = await api('POST', S.cfg.endpoints.email, { email });
         el.noticeSave.disabled = false;
         if (response.ok) {
-            S.emailKnown = true;
-            S.emailSaved = true;
+            markEmailSaved();
             S.emailError = '';
             el.noticeEmail.value = '';
             session.del('email');
@@ -1110,7 +1124,7 @@
         const wasHidden = el.notice.hidden;
 
         let message = '';
-        if (S.emailSaved && active) message = copy('email_saved') || (overdue ? copy('reply_time_notice') : '');
+        if (active && emailSavedShown()) message = copy('email_saved') || (overdue ? copy('reply_time_notice') : '');
         else if (overdue) message = anonymous ? copy('reply_time_notice_no_email') : copy('reply_time_notice');
         else if (ask) message = copy('email_hint');
 
