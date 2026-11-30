@@ -91,7 +91,7 @@
         async function refreshDevState() {
             const s = await (await fetch('/dev/state')).json();
             const out = document.querySelector('[data-dev-state]');
-            if (out) out.textContent = `Slack: ${s.slackFail ? 'faalt' : 'ok'} · status: ${s.availability} · gesprekken: ${s.conversations.length}`;
+            if (out) out.textContent = `Slack: ${s.slackFail ? 'faalt' : 'ok'} · CSRF: ${s.csrfBroken ? 'faalt' : 'ok'} · status: ${s.availability} · gesprekken: ${s.conversations.length}`;
             const sel = document.querySelector('[data-dev-availability]');
             if (sel) sel.value = s.availability;
         }
@@ -107,6 +107,9 @@
             else if (action === 'slack-ok') dev('slack', { fail: false });
             else if (action === 'age') dev('age', { seconds: 360 });
             else if (action === 'close') dev('close');
+            else if (action === 'csrf-expire') dev('csrf', { expire: true });
+            else if (action === 'csrf-broken') dev('csrf', { broken: true });
+            else if (action === 'csrf-ok') dev('csrf', { broken: false, omit: false });
             else if (action === 'toast') {
                 const toast = Object.assign(document.createElement('div'), { className: 'toast', textContent: 'Wijzigingen bewaard.' });
                 document.querySelector('.toasts').append(toast);
@@ -153,6 +156,11 @@
                 <button class="btn btn-outline" data-dev="slack-ok">Slack herstellen</button>
                 <button class="btn btn-outline" data-dev="age">6 minuten laten verstrijken</button>
                 <button class="btn btn-outline" data-dev="close">Gesprek sluiten (!close)</button>
+            </div>
+            <div class="row">
+                <button class="btn btn-outline" data-dev="csrf-expire">Sessie laten verlopen (419)</button>
+                <button class="btn btn-outline" data-dev="csrf-broken">419 blijft falen</button>
+                <button class="btn btn-outline" data-dev="csrf-ok">CSRF herstellen</button>
             </div>
             <div class="row">
                 <select data-dev-availability aria-label="Beschikbaarheid">

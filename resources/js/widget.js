@@ -244,7 +244,22 @@
 
     /* ------------------------------------------------------------------ http */
 
+    // A 419 means the session (and with it the CSRF token) expired while the page stayed
+    // open. Fetch a fresh token from GET conversation and repeat the request once.
     async function api(method, url, body) {
+        const response = await request(method, url, body);
+        if (response.status !== 419 || method === 'GET') return response;
+        return (await renewCsrf()) ? request(method, url, body) : response;
+    }
+
+    async function renewCsrf() {
+        const response = await request('GET', S.cfg.endpoints.conversation);
+        const token = response.ok && isObject(response.data) ? text(response.data.csrf) : '';
+        if (token) S.cfg.csrf = token;
+        return token !== '';
+    }
+
+    async function request(method, url, body) {
         if (!url) return { ok: false, status: 0, data: null };
         const headers = { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
         if (method !== 'GET') headers['X-CSRF-TOKEN'] = S.cfg.csrf;
@@ -332,6 +347,7 @@
             const serverTime = Date.parse(text(data.server_time));
             if (!Number.isNaN(serverTime)) S.offset = serverTime - Date.now();
             if (typeof data.availability === 'string') S.availability = data.availability;
+            if (text(data.csrf)) S.cfg.csrf = data.csrf;
             S.fetched = true;
 
             if (!isObject(data.conversation)) {

@@ -17,7 +17,7 @@ import { dirname, join } from 'node:path';
 const here = dirname(fileURLToPath(import.meta.url));
 const pkg = join(here, '..');
 const PORT = Number(process.env.PORT || 4800);
-const CSRF = randomBytes(20).toString('hex');
+let CSRF = randomBytes(20).toString('hex');
 const PREFIX = '/support-chat';
 const LIMITS = { message_length: 2000, per_minute: 6, duplicate_seconds: 30 };
 const FALLBACK_EMAIL = 'hallo@digitaleuitnodiging.be';
@@ -26,7 +26,7 @@ const FALLBACK_EMAIL = 'hallo@digitaleuitnodiging.be';
 
 let state;
 function reset() {
-    state = { slackFail: false, availability: 'online', conversations: [], nextMessageId: 1, sent: new Map(), proactive: [] };
+    state = { slackFail: false, csrfBroken: false, csrfOmit: false, availability: 'online', conversations: [], nextMessageId: 1, sent: new Map(), proactive: [] };
 }
 reset();
 
@@ -104,13 +104,13 @@ async function widgetApi(req, res, url) {
     const path = url.pathname.slice(PREFIX.length);
     const visitor = visitorKey(req);
 
-    if (req.method !== 'GET' && req.headers['x-csrf-token'] !== CSRF) {
+    if (req.method !== 'GET' && (state.csrfBroken || req.headers['x-csrf-token'] !== CSRF)) {
         return send(res, 419, { message: 'CSRF token mismatch.' });
     }
 
     if (req.method === 'GET' && path === '/conversation') {
         const conversation = currentConversation(visitor.key);
-        const base = { availability: state.availability, server_time: iso(now()) };
+        const base = { availability: state.availability, server_time: iso(now()), ...(state.csrfOmit ? {} : { csrf: CSRF }) };
         if (!conversation) return send(res, 200, { conversation: null, messages: [], unread: 0, ...base });
         conversation.lastSeenAt = now();
         const after = Number(url.searchParams.get('after') || 0);
@@ -221,6 +221,16 @@ async function devApi(req, res, url) {
     if (path === '/slack') {
         state.slackFail = Boolean(input.fail);
         return send(res, 200, { slackFail: state.slackFail });
+    }
+    if (path === '/csrf') {
+        // expire: rotate the token, as when the session lifetime passes; the page's token
+        // now gets 419 until the widget picks up the new one from GET conversation.
+        // broken: every POST answers 419, so recovery fails too. omit: GET conversation
+        // leaves out the csrf field.
+        if (input.expire) CSRF = randomBytes(20).toString('hex');
+        if ('broken' in input) state.csrfBroken = Boolean(input.broken);
+        if ('omit' in input) state.csrfOmit = Boolean(input.omit);
+        return send(res, 200, { broken: state.csrfBroken, omit: state.csrfOmit });
     }
     if (path === '/availability') {
         state.availability = ['online', 'away', 'unknown'].includes(input.value) ? input.value : 'unknown';

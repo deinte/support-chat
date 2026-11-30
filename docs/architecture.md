@@ -469,6 +469,12 @@ Behaviour the widget must honour:
 - Failed sends: only the `message` of a 422, 429 or 502 response (and the 502's
   `fallback_email`, as a `mailto:` link) is shown; anything else shows
   `copy.error_generic`. The typed text is kept and a retry button resubmits it.
+  Before that, a 419 from any POST (the session and its CSRF token expired while the page
+  stayed open) is recovered once: the widget fetches `GET conversation`, takes the fresh
+  token from its `csrf` field and repeats the request with it. Only when that second
+  attempt fails, or the response carries no `csrf`, does the failed-send state appear.
+  Every `GET conversation` response that carries `csrf` also replaces the token, so a
+  visitor with an active poll rarely meets a 419 at all.
 - Composer: Enter sends and Shift+Enter adds a line, except on coarse pointers, where
   Enter is a newline. The footer holds only the composer and the privacy note.
 - Email card: anonymous visitors without a known email get one compact card at the end of

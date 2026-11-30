@@ -23,6 +23,7 @@ The dev panel on every page, or these calls:
 | --- | --- |
 | `POST /dev/reply {body}` | Staff reply on the latest open conversation, as if from Slack |
 | `POST /dev/slack {fail: true\|false}` | Next sends answer 502 with `fallback_email` |
+| `POST /dev/csrf {expire?, broken?, omit?}` | `expire` rotates the token (the page's goes stale, 419 until the widget renews it); `broken` makes every POST 419; `omit` drops `csrf` from `GET conversation` |
 | `POST /dev/availability {value}` | `online`, `away` or `unknown` for the next fetch |
 | `POST /dev/age {seconds}` | Shift the conversation into the past (reply-time notice) |
 | `POST /dev/close` | Close the conversation (`!close`) |
