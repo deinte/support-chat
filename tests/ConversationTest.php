@@ -61,6 +61,7 @@ it('never sets the visitor cookie on a plain read', function () {
             'unread' => 0,
             'availability' => 'unknown',
             'server_time' => now()->toIso8601ZuluString(),
+            'csrf' => csrf_token(),
         ])
         ->assertCookieMissing(SupportChat::COOKIE);
 });

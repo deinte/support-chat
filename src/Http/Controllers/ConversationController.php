@@ -39,6 +39,8 @@ final class ConversationController
             'unread' => $conversation?->unreadCount() ?? 0,
             'availability' => SupportChat::availability()->value,
             'server_time' => now()->toIso8601ZuluString(),
+            // Fresh token, so the widget can recover from a 419 without a reload.
+            'csrf' => csrf_token(),
         ]);
     }
 }

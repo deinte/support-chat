@@ -39,6 +39,7 @@ return [
     'slack_page' => 'Pagina',
     'slack_device' => 'Toestel',
     'slack_admin_link' => 'Openen in beheer',
+    'slack_email' => 'De bezoeker liet een e-mailadres achter: :email',
     'slack_closed' => 'Gesprek afgesloten. Het volgende bericht van de bezoeker start een nieuwe thread.',
 
     // Opvolgmail.

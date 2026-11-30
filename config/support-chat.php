@@ -92,7 +92,8 @@ return [
 
     'availability' => [
         // true or false forces online / away; null decides automatically.
-        'manual' => env('SUPPORT_CHAT_AVAILABLE') === null ? null : (bool) env('SUPPORT_CHAT_AVAILABLE'),
+        // Unset or empty (SUPPORT_CHAT_AVAILABLE=) both mean automatic.
+        'manual' => in_array($available = env('SUPPORT_CHAT_AVAILABLE'), [null, ''], true) ? null : (bool) $available,
         'timezone' => env('SUPPORT_CHAT_TIMEZONE', env('APP_TIMEZONE', 'UTC')),
         // Either a string such as "mon-fri 09:00-17:30; sat 10:00-12:00" or an
         // array keyed mon..sun with a [from, until] pair or null. Empty: unknown.
@@ -113,6 +114,8 @@ return [
         'per_minute' => 6,
         'per_hour' => 40,
         'duplicate_seconds' => 30,
+        // New conversations (each one opens a Slack thread) per IP per hour.
+        'conversations_per_hour' => 10,
     ],
 
     'retention' => [

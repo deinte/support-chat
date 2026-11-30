@@ -55,6 +55,9 @@ own repository and gets tags.
 3. Make sure the scheduler runs (`php artisan schedule:run` every minute). The package
    schedules `support-chat:prune` itself.
 4. Make sure a queue worker runs. The Slack event job and the fallback mail are queued.
+   The fallback delays need a queue that honours delays (Redis, database, SQS). With the
+   `sync` driver the mail goes out immediately, even for a live reply the visitor is about
+   to read in the widget.
 
 Package routes are registered in the service provider's `boot()`, before your own route
 files, so a catch-all such as `Route::any('/{any}')` never shadows them. If your app serves
@@ -89,7 +92,7 @@ If your app adds CSRF exceptions by path, nothing is needed for them.
 | `fallback.mailer` | | `null` | Mailer to use; `null` is the default mailer |
 | `continue.link_days` | | `7` | Validity of the signed continue link |
 | `continue.redirect_to` | `SUPPORT_CHAT_CONTINUE_URL` | `/` | Where the continue link lands (`?support-chat=open` is appended) |
-| `availability.manual` | `SUPPORT_CHAT_AVAILABLE` | `null` | `true`/`false` forces online/away; unset is automatic |
+| `availability.manual` | `SUPPORT_CHAT_AVAILABLE` | `null` | `true`/`false` forces online/away; unset or empty is automatic |
 | `availability.timezone` | `SUPPORT_CHAT_TIMEZONE` | `APP_TIMEZONE` | Time zone of the opening hours |
 | `availability.hours` | `SUPPORT_CHAT_HOURS` | `null` | `"mon-fri 09:00-17:30; sat 10:00-12:00"` or `['mon' => ['09:00', '17:30'], 'sun' => null, …]` |
 | `availability.slack_user_ids` | `SUPPORT_CHAT_SLACK_USER_IDS` | `[]` | Comma-separated user ids for Slack presence |
@@ -99,12 +102,13 @@ If your app adds CSRF exceptions by path, nothing is needed for them.
 | `limits.message_length` | | `2000` | Max characters per message |
 | `limits.per_minute` / `per_hour` | | `6` / `40` | Messages per visitor; twice that per IP |
 | `limits.duplicate_seconds` | | `30` | The same text again within this window is not resent |
+| `limits.conversations_per_hour` | | `10` | New conversations (Slack threads) per IP |
 | `retention.days` | `SUPPORT_CHAT_RETENTION_DAYS` | `365` | Conversations inactive this long are deleted |
 | `retention.auto_close_days` | `SUPPORT_CHAT_AUTO_CLOSE_DAYS` | `30` | Conversations inactive this long are closed |
 | `timing.poll_seconds` | `SUPPORT_CHAT_POLL_SECONDS` | `4` | Fast poll while a reply is awaited |
 | `timing.poll_idle_seconds` / `poll_max_seconds` | | `20` / `60` | Back-off of the poll |
 | `agent.name` / `role` / `avatar` | | `null` | Header of the panel; `name` also signs the mail |
-| `copy` | | `[]` | Override any string of `lang/*/support-chat.php` by key |
+| `copy` | | `[]` | Override any string of `lang/*/support-chat.php` by key: widget, errors, Slack labels, mail and the expired page |
 | `quick_replies` | | `[]` | Suggested first questions |
 | `privacy_url` | | `null` | Link under the composer |
 | `position` | | `side 20, bottom 20, bottom_mobile 16` | Bubble offsets in px; `avoid` selectors of fixed bars to stay above; `pages` overrides per route or path |
@@ -306,10 +310,13 @@ When a staff reply arrives:
    before, in one mail with a signed continue link. It sends nothing when the visitor
    read them in the widget, or when the conversation has no email address.
 
+These delays need a queue driver that honours them; with `sync` the job runs at once.
+
 So a live reply the visitor reads never produces mail, an async reply is mailed after a
 short grace period, and several quick replies become one mail. Anonymous visitors can
 leave an address in the widget; identified visitors use the email from the context
-provider.
+provider. An address left after the first message is posted into the Slack thread, so
+staff see it too.
 
 ## Broadcasting (optional)
 

@@ -39,6 +39,7 @@ return [
     'slack_page' => 'Page',
     'slack_device' => 'Device',
     'slack_admin_link' => 'Open in admin',
+    'slack_email' => 'The visitor left an email address: :email',
     'slack_closed' => 'Conversation closed. The visitor\'s next message starts a new thread.',
 
     // Fallback mail.

@@ -106,6 +106,14 @@ final class SupportChat
         return $hash === null ? null : route('support-chat.asset', ['file' => "widget.{$hash}.{$type}"]);
     }
 
+    /** Where the continue link (and its expired page) lands, with the widget opened. */
+    public static function continueTarget(): string
+    {
+        $target = (string) config('support-chat.continue.redirect_to', '/');
+
+        return url($target.(str_contains($target, '?') ? '&' : '?').'support-chat=open');
+    }
+
     public static function queue(): ?string
     {
         $queue = config('support-chat.queue');

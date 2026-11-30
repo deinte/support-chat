@@ -185,7 +185,7 @@ Widget routes (`web` middleware, CSRF as usual, JSON in and out):
 | `POST {prefix}/read` | `read` | Sets `visitor_last_read_at` to now. 204 |
 | `POST {prefix}/email` | `email` | `{email}`: stores the address on the current conversation. 200 `{conversation}`, 422 `{message, errors}` |
 | `POST {prefix}/proactive` | `proactive` | `{key, action}` with action `shown`, `dismissed` or `accepted`. Persists only for identified users. 204 |
-| `GET {prefix}/continue/{conversation}` | `continue` | Signed (`conversation` is the `public_id`). Sets the visitor cookie, redirects to `continue.redirect_to` with `?support-chat=open`. Expired, tampered, unsigned or unknown: the `continue-expired` page with status 403 (the same answer for all four, so the link reveals nothing) |
+| `GET {prefix}/continue/{conversation}` | `continue` | Signed (`conversation` is the `public_id`). Sets the visitor cookie, redirects to `continue.redirect_to` with `?support-chat=open`. Expired, tampered, unsigned or unknown: the `continue-expired` page with status 403 (the same answer for all four, so the link reveals nothing), whose button leads to the same `continue.redirect_to` with `?support-chat=open`, so a visitor whose cookie or login is still there gets the chat reopened |
 | `GET {prefix}/assets/{file}` | `asset` | `widget.{hash}.js` and `widget.{hash}.css`, immutable cache headers. Outside the `web` group, so the year-long cached response carries no session cookie. An outdated hash (a page rendered before a deploy) gets the current file with `no-cache`; any other name is 404 |
 
 Webhook routes (no `web` group, so no session and no CSRF; throttled):
@@ -210,14 +210,20 @@ Webhook routes (no `web` group, so no session and no CSRF; throttled):
   ],
   "unread": 0,
   "availability": "online",
-  "server_time": "2026-11-29T22:00:05Z"
+  "server_time": "2026-11-29T22:00:05Z",
+  "csrf": "..."
 }
 ```
 
 `conversation` is `null` (and `messages` empty) when the visitor has none.
 `awaiting_reply_since` is the time of the oldest visitor message that has no later staff
 reply, else `null`. `unread` counts staff messages newer than `visitor_last_read_at`.
-`email_known` never exposes the address itself.
+`email_known` never exposes the address itself. `csrf` is the current CSRF token: after a
+419 the widget fetches this endpoint, takes the fresh token and retries the send once.
+
+When an address is stored for a conversation whose Slack thread already exists (through
+`POST email` or the `email` field of a later message), a short notice with the address is
+posted into the thread, best effort. Saving the same address again posts nothing.
 
 ### `POST messages` request and responses
 
@@ -234,7 +240,9 @@ Request: `{ "body": string, "email"?: string, "page_url"?: string, "website"?: s
 | 502 | `{message, fallback_email}` | Slack rejected or timed out. Nothing is kept: the message (and a conversation created for it) is removed |
 
 All error `message` values come from the package lang files (overridable through
-`copy.*`), never from an exception.
+`copy.*`), never from an exception. The same lookup (`SupportChat::text()`) serves every
+string the package renders: widget copy, errors, Slack labels, the fallback mail and the
+expired page, so a `copy` override reaches all of them.
 
 ## Slack bridge
 
@@ -308,7 +316,7 @@ inline email field instead.
 `AvailabilityStatus`: `Online`, `Away`, `Unknown`. `Unknown` renders no indicator at all.
 
 - `availability.manual` (`SUPPORT_CHAT_AVAILABLE`): `true` or `false` forces the answer;
-  unset means automatic.
+  unset or empty means automatic.
 - `ScheduleAvailability`: `availability.timezone` and `availability.hours` (per weekday a
   `[from, until]` pair or `null`). No hours configured means `Unknown`.
 - `SlackPresenceAvailability`: `users.getPresence` for `availability.slack_user_ids`
@@ -530,6 +538,9 @@ A trigger fires when either timing condition is met. Rules enforced by the widge
   failures), and an anonymous visitor's first message counts against the visitor token
   it created, so it and the messages that follow share one counter. 429 carries
   `Retry-After`.
+- `limits.conversations_per_hour` (default 10) new conversations per IP, counted when a
+  conversation (and its Slack thread) is started. Same 429 shape. This caps the expensive
+  spam, since every new conversation pings staff, even for a sender who drops the cookie.
 - `limits.message_length` (default 2000). Bodies are trimmed and stripped of control
   characters; they are stored and rendered as plain text.
 - Duplicate guard `limits.duplicate_seconds` (default 30).

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Deinte\SupportChat\Http\Controllers;
 
 use Deinte\SupportChat\Actions\AppendVisitorMessage;
+use Deinte\SupportChat\Actions\RecordVisitorEmail;
 use Deinte\SupportChat\Actions\ResolveConversation;
 use Deinte\SupportChat\Actions\StartConversation;
 use Deinte\SupportChat\Contracts\ContextProvider;
@@ -27,6 +28,7 @@ final class MessageController
         ResolveConversation $resolve,
         StartConversation $start,
         AppendVisitorMessage $append,
+        RecordVisitorEmail $recordEmail,
         MessageRateLimiter $limiter,
     ): JsonResponse {
         $body = (string) $request->input('body');
@@ -57,6 +59,12 @@ final class MessageController
             return response()->json(['conversation' => Payload::conversation($conversation), 'message' => Payload::message($duplicate)]);
         }
 
+        $started = $conversation === null;
+
+        if ($started && ($retryAfter = $limiter->conversationRetryAfter($request)) !== null) {
+            return response()->json(['message' => SupportChat::text('error_rate_limited')], 429, ['Retry-After' => (string) $retryAfter]);
+        }
+
         $email = $request->input('email');
         $email = is_string($email) && $email !== '' ? $email : null;
 
@@ -64,11 +72,11 @@ final class MessageController
             if ($conversation === null) {
                 $message = $start->execute($context, $body, $email, $request->pageUrl(), $request->userAgent());
             } else {
-                if ($email !== null && $context->email === null) {
-                    $conversation->update(['email' => $email]);
-                }
-
                 $message = $append->execute($conversation, $body);
+
+                if ($email !== null && $context->email === null) {
+                    $recordEmail->execute($conversation, $email);
+                }
             }
         } catch (SlackException) {
             return response()->json([
@@ -81,6 +89,10 @@ final class MessageController
         $conversation = $message->conversation;
 
         $limiter->hit($request, $context, $conversation->visitor_token);
+
+        if ($started) {
+            $limiter->hitConversation($request);
+        }
 
         $response = response()->json([
             'conversation' => Payload::conversation($conversation),

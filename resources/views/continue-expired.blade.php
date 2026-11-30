@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
-    <title>{{ __('support-chat::support-chat.expired_title') }}</title>
+    <title>{{ \Deinte\SupportChat\SupportChat::text('expired_title') }}</title>
     <style>
         body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; box-sizing: border-box;
                font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f4f4f6; color: #1f1f24; }
@@ -17,9 +17,9 @@
 </head>
 <body>
     <main>
-        <h1>{{ __('support-chat::support-chat.expired_title') }}</h1>
-        <p>{{ __('support-chat::support-chat.expired_body') }}</p>
-        <a href="{{ url(config('support-chat.continue.redirect_to', '/')) }}">{{ __('support-chat::support-chat.expired_action') }}</a>
+        <h1>{{ \Deinte\SupportChat\SupportChat::text('expired_title') }}</h1>
+        <p>{{ \Deinte\SupportChat\SupportChat::text('expired_body') }}</p>
+        <a href="{{ $target }}">{{ \Deinte\SupportChat\SupportChat::text('expired_action') }}</a>
     </main>
 </body>
 </html>

@@ -6,6 +6,7 @@ namespace Deinte\SupportChat\Http\Controllers;
 
 use Deinte\SupportChat\Models\Conversation;
 use Deinte\SupportChat\Support\VisitorCookie;
+use Deinte\SupportChat\SupportChat;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -24,12 +25,9 @@ final class ContinueController
             : null;
 
         if ($model === null) {
-            return response()->view('support-chat::continue-expired', [], 403);
+            return response()->view('support-chat::continue-expired', ['target' => SupportChat::continueTarget()], 403);
         }
 
-        $target = (string) config('support-chat.continue.redirect_to', '/');
-        $target .= (str_contains($target, '?') ? '&' : '?').'support-chat=open';
-
-        return redirect()->to($target)->withCookie(VisitorCookie::for($model));
+        return redirect()->to(SupportChat::continueTarget())->withCookie(VisitorCookie::for($model));
     }
 }

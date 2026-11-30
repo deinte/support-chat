@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\RateLimiter;
 
 /**
  * `limits.per_minute` and `limits.per_hour` per visitor (user id, else visitor
- * token, else IP), plus twice those per IP.
+ * token, else IP), plus twice those per IP; and `limits.conversations_per_hour`
+ * new conversations per IP.
  */
 final class MessageRateLimiter
 {
@@ -37,6 +38,26 @@ final class MessageRateLimiter
         foreach ($this->limits($request, $context, $token) as [$key, , $decay]) {
             RateLimiter::hit($key, $decay);
         }
+    }
+
+    /** Seconds until this IP may start another conversation, or null when allowed. */
+    public function conversationRetryAfter(Request $request): ?int
+    {
+        $key = $this->conversationKey($request);
+        $max = max(1, (int) config('support-chat.limits.conversations_per_hour', 10));
+
+        return RateLimiter::tooManyAttempts($key, $max) ? max(1, RateLimiter::availableIn($key)) : null;
+    }
+
+    /** Count a conversation that was started (its Slack thread exists). */
+    public function hitConversation(Request $request): void
+    {
+        RateLimiter::hit($this->conversationKey($request), 3600);
+    }
+
+    private function conversationKey(Request $request): string
+    {
+        return 'support-chat:ip-conversations:'.sha1((string) $request->ip());
     }
 
     /** @return array<int, array{0: string, 1: int, 2: int}> */
