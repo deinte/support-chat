@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Deinte\SupportChat\Data\VisitorContext;
 use Deinte\SupportChat\Models\Conversation;
 use Deinte\SupportChat\Models\Message;
+use Deinte\SupportChat\SupportChat;
 use Illuminate\Support\Facades\Mail;
 
 require_once __DIR__.'/helpers.php';
@@ -34,7 +35,7 @@ it('limits messages per minute and lets the visitor send again after it', functi
 
     scSend('four', cookie: $conversation->visitor_token)
         ->assertStatus(429)
-        ->assertExactJson(['message' => __('support-chat::support-chat.error_rate_limited')])
+        ->assertExactJson(['message' => SupportChat::text('error_rate_limited')])
         ->assertHeader('Retry-After');
 
     expect(Message::query()->count())->toBe(3)

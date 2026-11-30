@@ -83,7 +83,7 @@ it('returns the conversation, only newer messages with after, and counts unread 
     $firstId = $response->json('messages.0.id');
 
     $this->withCookie(SupportChat::COOKIE, $conversation->visitor_token)
-        ->getJson(scUrl('conversation').'?after='.$firstId)
+        ->getJson(scUrl('conversation', ['after' => $firstId]))
         ->assertJsonCount(1, 'messages')
         ->assertJsonPath('messages.0.body', 'Staff answer');
 

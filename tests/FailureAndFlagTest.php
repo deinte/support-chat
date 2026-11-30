@@ -24,7 +24,7 @@ it('answers 502 and keeps nothing when Slack fails on the first message', functi
     scSend('Secret question body')
         ->assertStatus(502)
         ->assertExactJson([
-            'message' => __('support-chat::support-chat.error_slack'),
+            'message' => SupportChat::text('error_slack'),
             'fallback_email' => 'help@example.com',
         ])
         ->assertCookieMissing(SupportChat::COOKIE);
@@ -53,20 +53,20 @@ it('answers 502 and keeps nothing when Slack fails on a later message', function
     scSend('Second', cookie: $conversation->visitor_token)->assertCreated();
 });
 
-it('answers 404 on every route when the feature is off', function (string $method, string $path) {
+it('answers 404 on every route when the feature is off', function (string $method, string $name, array $parameters = []) {
     config(['support-chat.enabled' => false]);
 
-    $this->json($method, scUrl($path))->assertNotFound();
+    $this->json($method, scUrl($name, $parameters))->assertNotFound();
 })->with([
     ['GET', 'conversation'],
-    ['POST', 'messages'],
+    ['POST', 'messages.store'],
     ['POST', 'read'],
     ['POST', 'email'],
     ['POST', 'proactive'],
-    ['GET', 'continue/01J0000000000000000000000'],
-    ['GET', 'assets/widget.0123456789abcdef.js'],
-    ['POST', 'slack/events'],
-    ['POST', 'inbound/email'],
+    ['GET', 'continue', ['conversation' => '01J0000000000000000000000']],
+    ['GET', 'asset', ['file' => 'widget.0123456789abcdef.js']],
+    ['POST', 'slack.events'],
+    ['POST', 'inbound.email'],
 ]);
 
 it('answers 404 when Slack is half configured', function (string $key) {

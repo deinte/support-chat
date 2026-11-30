@@ -21,7 +21,27 @@ const SC_BOT_USER = 'U0BOT';
 /** Feature on, Slack configured, fakes bound. Returns [slack, context provider]. */
 function supportChat(VisitorContext $context = new VisitorContext): array
 {
+    // Start from the package's own config file, not whatever the host published:
+    // a host's copy, triggers, theme, domain or contracts must not change results.
+    // The env-driven keys are pinned too, so a host .env cannot leak in either.
+    config(['support-chat' => require dirname(__DIR__).'/config/support-chat.php']);
+
     config([
+        'support-chat.queue' => null,
+        'support-chat.routes.domain' => null,
+        'support-chat.slack.timeout' => 5,
+        'support-chat.slack.bot_user_id' => null,
+        'support-chat.live.reply_window_seconds' => 300,
+        'support-chat.live.presence_seconds' => 45,
+        'support-chat.fallback.delay_seconds' => 60,
+        'support-chat.fallback.reply_to' => null,
+        'support-chat.continue.redirect_to' => '/',
+        'support-chat.availability.timezone' => 'UTC',
+        'support-chat.availability.slack_user_ids' => [],
+        'support-chat.broadcast.enabled' => false,
+        'support-chat.retention.days' => 365,
+        'support-chat.retention.auto_close_days' => 30,
+        'support-chat.timing.poll_seconds' => 4,
         'support-chat.enabled' => true,
         'support-chat.slack.bot_token' => 'xoxb-test-token',
         'support-chat.slack.signing_secret' => SC_SIGNING_SECRET,
@@ -37,9 +57,13 @@ function supportChat(VisitorContext $context = new VisitorContext): array
     return [FakeSlackClient::install(), FakeContextProvider::install($context)];
 }
 
-function scUrl(string $path): string
+/**
+ * Absolute URL of a package route by its name without the `support-chat.` prefix,
+ * so the tests follow whatever prefix and domain the routes were registered with.
+ */
+function scUrl(string $name, array $parameters = []): string
 {
-    return 'http://'.config('app.dashboard_host').'/support-chat/'.ltrim($path, '/');
+    return route('support-chat.'.$name, $parameters);
 }
 
 /** POST a visitor message as JSON, optionally carrying the visitor cookie. */
@@ -51,7 +75,7 @@ function scSend(string $body, array $extra = [], ?string $cookie = null): TestRe
         $test->withCookie(SupportChat::COOKIE, $cookie);
     }
 
-    return $test->postJson(scUrl('messages'), ['body' => $body, ...$extra]);
+    return $test->postJson(scUrl('messages.store'), ['body' => $body, ...$extra]);
 }
 
 /** The Slack signature, computed independently of VerifySlackSignature. */
@@ -77,7 +101,7 @@ function scSlackEvent(array $payload, ?int $timestamp = null, ?string $signature
         $server['HTTP_'.strtoupper(str_replace('-', '_', $name))] = $value;
     }
 
-    return test()->call('POST', scUrl('slack/events'), [], [], [], $server, $body);
+    return test()->call('POST', scUrl('slack.events'), [], [], [], $server, $body);
 }
 
 /** An event_callback for a message in a conversation's thread. */

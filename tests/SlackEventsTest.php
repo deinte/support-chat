@@ -58,7 +58,7 @@ it('rejects a body changed after signing', function () {
 it('rejects a missing signature', function () {
     $body = json_encode(['type' => 'url_verification', 'challenge' => 'x']);
 
-    $this->call('POST', scUrl('slack/events'), [], [], [], [
+    $this->call('POST', scUrl('slack.events'), [], [], [], [
         'CONTENT_TYPE' => 'application/json',
         'HTTP_X_SLACK_REQUEST_TIMESTAMP' => (string) now()->getTimestamp(),
     ], $body)->assertForbidden();
@@ -145,5 +145,5 @@ it('closes the conversation on the close command instead of storing it', functio
 });
 
 it('answers 404 to the inbound email webhook with the null driver', function () {
-    $this->postJson(scUrl('inbound/email'), ['anything' => true])->assertNotFound();
+    $this->postJson(scUrl('inbound.email'), ['anything' => true])->assertNotFound();
 });

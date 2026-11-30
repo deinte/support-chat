@@ -29,7 +29,7 @@ it('shows the expired page for a tampered link', function () {
 
     $this->get($tampered)
         ->assertForbidden()
-        ->assertSee(__('support-chat::support-chat.expired_title'))
+        ->assertSee(SupportChat::text('expired_title'))
         ->assertCookieMissing(SupportChat::COOKIE);
 });
 
@@ -42,5 +42,5 @@ it('accepts the link until it expires and refuses it one second later', function
 });
 
 it('shows the expired page for an unsigned link', function () {
-    $this->get(scUrl('continue/'.$this->conversation->public_id))->assertForbidden();
+    $this->get(scUrl('continue', ['conversation' => $this->conversation->public_id]))->assertForbidden();
 });

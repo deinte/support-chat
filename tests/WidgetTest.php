@@ -35,7 +35,7 @@ beforeEach(function () {
  */
 function scRenderWidget(string $uri, ?string $routeName = null, ?string $cookie = null): string
 {
-    $request = Request::create('http://'.config('app.dashboard_host').$uri, 'GET', [], $cookie === null ? [] : [SupportChat::COOKIE => $cookie]);
+    $request = Request::create(url($uri), 'GET', [], $cookie === null ? [] : [SupportChat::COOKIE => $cookie]);
     $route = (new Route(['GET'], ltrim(parse_url($uri, PHP_URL_PATH), '/'), fn () => null))->bind($request);
 
     if ($routeName !== null) {
@@ -74,7 +74,7 @@ it('renders the root element, the bootstrap inside it and the deferred script, b
         ->and($config['has_conversation'])->toBeFalse()
         ->and($config['open'])->toBeTrue()
         ->and($config['copy']['greeting'])->toBe('Custom greeting')
-        ->and($config['copy']['send'])->toBe(__('support-chat::support-chat.send'))
+        ->and($config['copy']['send'])->toBe(SupportChat::text('send'))
         ->and($config['copy'])->not->toHaveKey('slack_anonymous')
         ->and($config['copy'])->not->toHaveKey('mail_subject')
         ->and(array_keys($config))->toBe([

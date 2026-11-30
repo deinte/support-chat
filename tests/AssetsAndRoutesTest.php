@@ -15,7 +15,7 @@ it('serves the widget files by content hash with immutable caching', function (s
     $hash = SupportChat::assetHash($type);
     expect($hash)->toBe(substr(hash_file('sha256', SupportChat::assetPath($type)), 0, 16));
 
-    $response = $this->get(scUrl("assets/widget.{$hash}.{$type}"));
+    $response = $this->get(scUrl('asset', ['file' => "widget.{$hash}.{$type}"]));
 
     $response->assertOk()
         ->assertHeader('Content-Type', $mime)
@@ -29,10 +29,10 @@ it('serves the widget files by content hash with immutable caching', function (s
 ]);
 
 it('serves an outdated hash uncached and refuses other files', function () {
-    $this->get(scUrl('assets/widget.0000000000000000.js'))->assertOk()->assertHeader('Cache-Control', 'no-cache, private');
-    $this->get(scUrl('assets/widget.js'))->assertNotFound();
-    $this->get(scUrl('assets/other.0123456789abcdef.js'))->assertNotFound();
-    $this->get(scUrl('assets/widget.0123456789abcdef.php'))->assertNotFound();
+    $this->get(scUrl('asset', ['file' => 'widget.0000000000000000.js']))->assertOk()->assertHeader('Cache-Control', 'no-cache, private');
+    $this->get(scUrl('asset', ['file' => 'widget.js']))->assertNotFound();
+    $this->get(scUrl('asset', ['file' => 'other.0123456789abcdef.js']))->assertNotFound();
+    $this->get(scUrl('asset', ['file' => 'widget.0123456789abcdef.php']))->assertNotFound();
 });
 
 it('registers its routes before any catch-all route of the host', function () {
@@ -59,5 +59,5 @@ it('registers its routes before any catch-all route of the host', function () {
 
 it('answers its own JSON on the application host instead of a catch-all page', function () {
     $this->getJson(scUrl('conversation'))->assertOk()->assertJsonStructure(['conversation', 'messages', 'unread', 'availability', 'server_time']);
-    $this->postJson(scUrl('slack/events'))->assertForbidden();
+    $this->postJson(scUrl('slack.events'))->assertForbidden();
 });
