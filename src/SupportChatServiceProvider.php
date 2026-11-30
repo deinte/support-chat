@@ -10,6 +10,7 @@ use Deinte\SupportChat\Contracts\ContextProvider;
 use Deinte\SupportChat\Contracts\InboundEmailDriver;
 use Deinte\SupportChat\Contracts\ReplyNotifier;
 use Deinte\SupportChat\Contracts\SlackClient;
+use Deinte\SupportChat\Contracts\StaffNameResolver;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Route;
@@ -24,6 +25,7 @@ final class SupportChatServiceProvider extends ServiceProvider
         ReplyNotifier::class => 'reply_notifier',
         InboundEmailDriver::class => 'inbound_email_driver',
         SlackClient::class => 'slack_client',
+        StaffNameResolver::class => 'staff_name_resolver',
     ];
 
     public function register(): void

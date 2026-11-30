@@ -82,6 +82,8 @@ If your app adds CSRF exceptions by path, nothing is needed for them.
 | `slack.timeout` | `SLACK_SUPPORT_TIMEOUT` | `5` | Seconds a visitor's request waits for Slack before 502 |
 | `slack.close_command` | | `!close` | A thread reply that is exactly this closes the conversation |
 | `slack.bot_user_id` | `SLACK_SUPPORT_BOT_USER_ID` | `null` | The bot's user id; optional, it is also read from every event |
+| `slack.staff_names` | | `[]` | Slack user id => name stored with that person's replies; others are looked up with `users.info` |
+| `slack.staff_name_cache_seconds` | | `86400` | Cache of a `users.info` name lookup |
 | `contracts.*` | | see below | Implementations of the contracts |
 | `live.reply_window_seconds` | `SUPPORT_CHAT_REPLY_WINDOW` | `300` | Reply window for live chat |
 | `live.presence_seconds` | `SUPPORT_CHAT_PRESENCE_SECONDS` | `45` | A visitor whose widget polled this recently is "here" |
@@ -130,6 +132,7 @@ Bind your own class in `config/support-chat.php` under `contracts`:
 | `Contracts\ReplyNotifier` | `reply_notifier` | `Mail\MailReplyNotifier` |
 | `Contracts\InboundEmailDriver` | `inbound_email_driver` | `Inbound\NullInboundEmailDriver` |
 | `Contracts\SlackClient` | `slack_client` | `Slack\HttpSlackClient` |
+| `Contracts\StaffNameResolver` | `staff_name_resolver` | `Slack\SlackStaffNameResolver` (`slack.staff_names`, then `users.info`) |
 
 ### Context provider
 
@@ -194,6 +197,7 @@ FakeContextProvider::install(new VisitorContext(userId: '1', name: 'Test'));
 
 $slack->assertThreadStarted();
 $slack->failWith('channel_not_found'); // the next call throws a SlackException
+$slack->users['U0123'] = ['profile' => ['first_name' => 'Sam']]; // what users.info answers
 ```
 
 ## Proactive triggers
@@ -259,6 +263,7 @@ oauth_config:
       - chat:write          # post thread starters and visitor messages
       - channels:history    # receive message events in a public channel
       - groups:history      # only needed for a private channel
+      # - users:read        # optional: Slack presence and staff reply names
 settings:
   event_subscriptions:
     request_url: https://example.com/support-chat/slack/events
@@ -271,7 +276,10 @@ settings:
 ```
 
 Optional: add the `users:read` bot scope when you use `SlackPresenceAvailability`, which
-reads `users.getPresence` for `SUPPORT_CHAT_SLACK_USER_IDS`.
+reads `users.getPresence` for `SUPPORT_CHAT_SLACK_USER_IDS`. With the same scope each staff
+reply is stored with the replier's name from `users.info` (`author_name`, next to
+`slack_user_id`). Without it the name stays empty unless `slack.staff_names` maps that
+user id; replies are stored and delivered the same either way.
 
 ### Setup steps
 

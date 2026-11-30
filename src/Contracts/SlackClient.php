@@ -22,4 +22,13 @@ interface SlackClient
      * @throws SlackException
      */
     public function presence(string $userId): string;
+
+    /**
+     * The `user` object of users.info (needs the users:read bot scope).
+     *
+     * @return array<string, mixed>
+     *
+     * @throws SlackException
+     */
+    public function userInfo(string $userId): array;
 }

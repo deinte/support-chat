@@ -38,12 +38,13 @@ packages/support-chat/
     SupportChatServiceProvider.php
     SupportChat.php                enabled() / configured() / active(), copy(), asset URLs
     Contracts/                     ContextProvider, Availability, ReplyNotifier,
-                                   InboundEmailDriver, SlackClient
+                                   InboundEmailDriver, SlackClient, StaffNameResolver
     Data/                          VisitorContext, SlackMessageRef, InboundEmail
     Enums/                         ConversationStatus, MessageAuthor, AvailabilityStatus, ReplyMode
     Models/                        Conversation, Message, ProactiveState
     Actions/                       one class per use case (start, append, receive reply, ...)
-    Slack/                         HttpSlackClient, VerifySlackSignature, ThreadFormatter, Mrkdwn
+    Slack/                         HttpSlackClient, SlackStaffNameResolver, VerifySlackSignature,
+                                   ThreadFormatter, Mrkdwn
     Availability/                  ScheduleAvailability, SlackPresenceAvailability
     Http/Controllers, Http/Middleware, Http/Requests
     Jobs/                          ProcessSlackEvent, SendReplyFallback
@@ -70,6 +71,7 @@ host swaps them in `config/support-chat.php` without touching the package.
 | `Contracts\ReplyNotifier` | `Mail\MailReplyNotifier` | Deliver a staff reply to an absent visitor |
 | `Contracts\InboundEmailDriver` | `Inbound\NullInboundEmailDriver` | Parse an inbound-mail webhook into `Data\InboundEmail` |
 | `Contracts\SlackClient` | `Slack\HttpSlackClient` | Slack Web API calls |
+| `Contracts\StaffNameResolver` | `Slack\SlackStaffNameResolver` | Name of the Slack user who wrote a staff reply |
 
 ```php
 interface ContextProvider
@@ -107,6 +109,14 @@ interface SlackClient
     public function postMessage(string $channel, string $text, array $blocks = [], ?string $threadTs = null): SlackMessageRef;
     /** @throws SlackException  'active' | 'away' */
     public function presence(string $userId): string;
+    /** @throws SlackException  the users.info `user` object (needs users:read) */
+    public function userInfo(string $userId): array;
+}
+
+interface StaffNameResolver
+{
+    /** null when unknown; never throws, a reply is stored either way */
+    public function name(string $slackUserId): ?string;
 }
 
 interface InboundEmailDriver
@@ -148,6 +158,8 @@ Table names are prefixed `support_chat_`.
 | `author` | `visitor`, `staff`, `system` |
 | `body` | plain text, max `limits.message_length` |
 | `slack_ts` | nullable, unique with `conversation_id` (dedupes Slack retries) |
+| `slack_user_id` | nullable; the Slack user who wrote a staff reply |
+| `author_name` | nullable; that user's name when the reply arrived (a snapshot, never updated) |
 | `notified_at` | nullable; set when the message went out in a fallback mail |
 | timestamps | |
 
@@ -278,6 +290,16 @@ Incoming (`POST slack/events`):
 - A reply that is exactly `slack.close_command` (default `!close`) closes the conversation
   instead of being stored as a message.
 - `(conversation_id, slack_ts)` is unique, so Slack retries are harmless.
+- The event's `user` is stored as the reply's `slack_user_id`, and `Contracts\StaffNameResolver`
+  gives its `author_name`. The default `Slack\SlackStaffNameResolver` uses
+  `slack.staff_names` (Slack user id => name) first, then `users.info` (needs the
+  `users:read` bot scope): the profile's first name, else the real name, cached
+  `slack.staff_name_cache_seconds`. When Slack refuses (`missing_scope`, `user_not_found`)
+  or does not answer within `slack.timeout`, the name stays empty, the refusal is cached
+  for 5 minutes and logged with its error code and the user id only; the reply is stored
+  and delivered as usual. The lookup runs after the retry check, so a retry asks nothing.
+  The name is for the host's own views: the widget payload and the fallback mail do not
+  carry it.
 
 ## Live chat versus email fallback
 

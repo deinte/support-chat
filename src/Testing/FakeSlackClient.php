@@ -22,6 +22,11 @@ final class FakeSlackClient implements SlackClient
 
     public int $presenceCalls = 0;
 
+    /** @var array<string, array<string, mixed>> user id => users.info `user` object; others answer user_not_found */
+    public array $users = [];
+
+    public int $userInfoCalls = 0;
+
     private ?string $failure = null;
 
     private int $sequence = 0;
@@ -72,6 +77,17 @@ final class FakeSlackClient implements SlackClient
         }
 
         return $this->presence[$userId] ?? 'away';
+    }
+
+    public function userInfo(string $userId): array
+    {
+        $this->userInfoCalls++;
+
+        if ($this->failure !== null) {
+            throw new SlackException($this->failure);
+        }
+
+        return $this->users[$userId] ?? throw new SlackException('user_not_found');
     }
 
     /** @return array<int, array{channel: string, text: string, blocks: array<int, array<string, mixed>>, thread_ts: string|null, ts: string}> */

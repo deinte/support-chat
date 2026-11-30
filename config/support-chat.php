@@ -6,6 +6,7 @@ use Deinte\SupportChat\Availability\ScheduleAvailability;
 use Deinte\SupportChat\Inbound\NullInboundEmailDriver;
 use Deinte\SupportChat\Mail\MailReplyNotifier;
 use Deinte\SupportChat\Slack\HttpSlackClient;
+use Deinte\SupportChat\Slack\SlackStaffNameResolver;
 use Deinte\SupportChat\Support\NullContextProvider;
 
 return [
@@ -43,6 +44,11 @@ return [
         // The bot's own user id. Optional: it is also read from each event's
         // `authorizations`, so the bot never answers itself either way.
         'bot_user_id' => env('SLACK_SUPPORT_BOT_USER_ID'),
+        // Names stored with each staff reply, by Slack user id, e.g.
+        // ['U0123ABCD' => 'Sam']. Others are asked from Slack's users.info
+        // (needs the users:read bot scope) and cached this many seconds.
+        'staff_names' => [],
+        'staff_name_cache_seconds' => 86400,
     ],
 
     /*
@@ -54,6 +60,7 @@ return [
         'reply_notifier' => MailReplyNotifier::class,
         'inbound_email_driver' => NullInboundEmailDriver::class,
         'slack_client' => HttpSlackClient::class,
+        'staff_name_resolver' => SlackStaffNameResolver::class,
     ],
 
     /*

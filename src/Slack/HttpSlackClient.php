@@ -41,6 +41,13 @@ final class HttpSlackClient implements SlackClient
         return ($data['presence'] ?? null) === 'active' ? 'active' : 'away';
     }
 
+    public function userInfo(string $userId): array
+    {
+        $data = $this->call(fn (PendingRequest $http) => $http->get('users.info', ['user' => $userId]));
+
+        return is_array($data['user'] ?? null) ? $data['user'] : [];
+    }
+
     /**
      * @param  callable(PendingRequest): Response  $request
      * @return array<string, mixed>

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Deinte\SupportChat\Actions;
 
 use Carbon\CarbonInterface;
+use Deinte\SupportChat\Contracts\StaffNameResolver;
 use Deinte\SupportChat\Enums\ConversationStatus;
 use Deinte\SupportChat\Enums\MessageAuthor;
 use Deinte\SupportChat\Enums\ReplyMode;
@@ -15,12 +16,15 @@ use Deinte\SupportChat\Models\Message;
 use Illuminate\Database\UniqueConstraintViolationException;
 
 /**
- * Stores a staff reply from Slack, nudges the widget and queues the email
- * fallback. A Slack retry (same `ts`) returns null and changes nothing.
+ * Stores a staff reply from Slack with who wrote it, nudges the widget and
+ * queues the email fallback. A Slack retry (same `ts`) returns null and
+ * changes nothing.
  */
 final class ReceiveStaffReply
 {
-    public function execute(Conversation $conversation, string $body, string $slackTs): ?Message
+    public function __construct(private readonly StaffNameResolver $names) {}
+
+    public function execute(Conversation $conversation, string $body, string $slackTs, ?string $slackUserId = null): ?Message
     {
         if ($conversation->messages()->where('slack_ts', $slackTs)->exists()) {
             return null;
@@ -31,6 +35,9 @@ final class ReceiveStaffReply
                 'author' => MessageAuthor::Staff,
                 'body' => $body,
                 'slack_ts' => $slackTs,
+                'slack_user_id' => $slackUserId,
+                // A snapshot: the transcript keeps the name the person had when replying.
+                'author_name' => $slackUserId !== null ? $this->names->name($slackUserId) : null,
             ]);
         } catch (UniqueConstraintViolationException) {
             return null;

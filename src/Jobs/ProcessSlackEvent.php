@@ -58,7 +58,7 @@ final class ProcessSlackEvent implements ShouldQueue
             return;
         }
 
-        $receive->execute($conversation, $text, (string) $this->event['ts']);
+        $receive->execute($conversation, $text, (string) $this->event['ts'], (string) $this->event['user']);
     }
 
     private function isHumanThreadReply(): bool

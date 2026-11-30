@@ -2,10 +2,14 @@
 
 declare(strict_types=1);
 
+use Deinte\SupportChat\Actions\ReceiveStaffReply;
+use Deinte\SupportChat\Enums\ConversationStatus;
 use Deinte\SupportChat\Enums\MessageAuthor;
 use Deinte\SupportChat\Models\Conversation;
 use Deinte\SupportChat\Models\Message;
 use Deinte\SupportChat\Slack\Mrkdwn;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
 require_once __DIR__.'/helpers.php';
@@ -146,4 +150,89 @@ it('closes the conversation on the close command instead of storing it', functio
 
 it('answers 404 to the inbound email webhook with the null driver', function () {
     $this->postJson(scUrl('inbound.email'), ['anything' => true])->assertNotFound();
+});
+
+describe('who wrote a staff reply', function () {
+    function staffReply(Conversation $conversation): Message
+    {
+        return $conversation->messages()->where('author', MessageAuthor::Staff->value)->sole();
+    }
+
+    it('stores the Slack user id of the reply, without a name when none can be found', function () {
+        scSlackEvent(scThreadReply($this->conversation, 'Hello', ['user' => 'U0SAM']))->assertOk();
+
+        expect(staffReply($this->conversation))
+            ->slack_user_id->toBe('U0SAM')
+            ->author_name->toBeNull();
+    });
+
+    it('takes the name from the configured map without asking Slack', function () {
+        config(['support-chat.slack.staff_names' => ['U0SAM' => 'Sam']]);
+        $this->slack->users['U0SAM'] = ['profile' => ['first_name' => 'Samuel']];
+
+        scSlackEvent(scThreadReply($this->conversation, 'Hello', ['user' => 'U0SAM']))->assertOk();
+
+        expect(staffReply($this->conversation)->author_name)->toBe('Sam')
+            ->and($this->slack->userInfoCalls)->toBe(0);
+    });
+
+    it('asks Slack for the first name, else the real name, and caches the answer', function () {
+        $this->slack->users['U0SAM'] = ['real_name' => 'Samuel Jones', 'profile' => ['first_name' => 'Sam', 'real_name' => 'Samuel Jones']];
+        $this->slack->users['U0ALEX'] = ['real_name' => 'Alex Doe', 'profile' => ['first_name' => '', 'real_name' => 'Alex Doe']];
+
+        scSlackEvent(scThreadReply($this->conversation, 'First', ['user' => 'U0SAM']))->assertOk();
+        scSlackEvent(scThreadReply($this->conversation, 'Second', ['user' => 'U0SAM']))->assertOk();
+        scSlackEvent(scThreadReply($this->conversation, 'Third', ['user' => 'U0ALEX']))->assertOk();
+
+        expect($this->conversation->messages()->where('author', 'staff')->orderBy('id')->pluck('author_name')->all())
+            ->toBe(['Sam', 'Sam', 'Alex Doe'])
+            ->and($this->slack->userInfoCalls)->toBe(2);
+    });
+
+    it('keeps the name a reply was stored with when the person is renamed later', function () {
+        $this->slack->users['U0SAM'] = ['profile' => ['first_name' => 'Sam']];
+        scSlackEvent(scThreadReply($this->conversation, 'Before', ['user' => 'U0SAM']))->assertOk();
+
+        config(['support-chat.slack.staff_names' => ['U0SAM' => 'Samantha']]);
+        scSlackEvent(scThreadReply($this->conversation, 'After', ['user' => 'U0SAM']))->assertOk();
+
+        expect($this->conversation->messages()->where('author', 'staff')->orderBy('id')->pluck('author_name')->all())
+            ->toBe(['Sam', 'Samantha']);
+    });
+
+    it('stores and delivers the reply without a name when Slack refuses the lookup', function () {
+        Log::spy();
+        $this->slack->failWith('missing_scope');
+
+        scSlackEvent(scThreadReply($this->conversation, 'Secret body text', ['user' => 'U0SAM']))->assertOk();
+
+        $reply = staffReply($this->conversation);
+        expect($reply->body)->toBe('Secret body text')
+            ->and($reply->slack_user_id)->toBe('U0SAM')
+            ->and($reply->author_name)->toBeNull()
+            ->and($this->conversation->fresh()->status)->toBe(ConversationStatus::Waiting)
+            ->and($this->conversation->fresh()->last_staff_message_at)->not->toBeNull();
+
+        Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context) => $context === ['error' => 'missing_scope', 'user' => 'U0SAM']);
+    });
+
+    it('creates nothing and asks Slack nothing for a retry with the same ts', function () {
+        $this->slack->users['U0SAM'] = ['profile' => ['first_name' => 'Sam']];
+        $payload = scThreadReply($this->conversation, 'Only once', ['user' => 'U0SAM']);
+
+        scSlackEvent($payload)->assertOk();
+        Cache::flush();
+        scSlackEvent($payload, headers: ['X-Slack-Retry-Num' => '1', 'X-Slack-Retry-Reason' => 'http_timeout'])->assertOk();
+
+        expect(staffMessages($this->conversation))->toBe(['Only once'])
+            ->and($this->slack->userInfoCalls)->toBe(1);
+    });
+
+    it('stores neither id nor name when the action is called without a Slack user', function () {
+        $message = app(ReceiveStaffReply::class)->execute($this->conversation, 'From elsewhere', '1800000001.000001');
+
+        expect($message->slack_user_id)->toBeNull()
+            ->and($message->author_name)->toBeNull()
+            ->and($this->slack->userInfoCalls)->toBe(0);
+    });
 });
