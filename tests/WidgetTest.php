@@ -11,8 +11,6 @@ use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Mail;
 
-require_once __DIR__.'/helpers.php';
-
 beforeEach(function () {
     Mail::fake();
     [$this->slack, $this->contexts] = supportChat();
@@ -78,8 +76,8 @@ it('renders the root element, the bootstrap inside it and the deferred script, b
         ->and($config['copy'])->not->toHaveKey('slack_anonymous')
         ->and($config['copy'])->not->toHaveKey('mail_subject')
         ->and(array_keys($config))->toBe([
-            'endpoints', 'csrf', 'stylesheet', 'agent', 'availability', 'identified', 'has_conversation', 'unread',
-            'copy', 'quick_replies', 'privacy_url', 'limits', 'timing', 'broadcast', 'position', 'proactive', 'open',
+            'endpoints', 'stylesheet', 'agent', 'copy', 'quick_replies', 'privacy_url', 'limits', 'timing', 'broadcast',
+            'proactive', 'csrf', 'availability', 'identified', 'has_conversation', 'unread', 'position', 'open', 'visible',
         ]);
 });
 
@@ -169,4 +167,55 @@ it('escapes copy so it cannot close the bootstrap script', function () {
 
     expect($html)->not->toContain('</script><script>alert(1)')
         ->and(scWidgetConfig($html)['copy']['greeting'])->toBe('</script><script>alert(1)</script>');
+});
+
+describe('deferred boot', function () {
+    beforeEach(fn () => config(['support-chat.boot' => 'deferred']));
+
+    it('renders markup without anything that depends on the visitor or the page', function () {
+        $config = scWidgetConfig(scRenderWidget('/pricing?support-chat=open', 'sc-test.page'));
+
+        expect($config['deferred'])->toBeTrue()
+            ->and($config['endpoints']['boot'])->toEndWith('/support-chat/boot')
+            ->and($config)->not->toHaveKeys(['csrf', 'availability', 'identified', 'has_conversation', 'unread', 'position', 'open', 'visible'])
+            ->and($config['proactive'])->not->toHaveKey('triggers');
+    });
+
+    it('answers the visitor half for the page the widget reports, uncached', function () {
+        $conversation = scStart();
+
+        $this->withCookie(SupportChat::COOKIE, $conversation->visitor_token)
+            ->getJson(scUrl('boot').'?url='.urlencode('https://elsewhere.example/pricing?support-chat=open'))
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('has_conversation', true)
+            ->assertJsonPath('open', true)
+            ->assertJsonPath('visible', true)
+            ->assertJsonPath('position.bottom', 96)
+            ->assertJsonPath('proactive.triggers.0.key', 'pricing');
+    });
+});
+
+it('hides the bubble on hidden pages, and says so in the boot answer after navigating there', function () {
+    config(['support-chat.hidden' => ['routes' => ['sc-test.*'], 'paths' => ['checkout/*']]]);
+
+    expect(scRenderWidget('/sc-test/page', 'sc-test.page'))->toBe('')
+        ->and(scRenderWidget('/checkout/pay'))->toBe('')
+        ->and(scRenderWidget('/pricing'))->toContain('data-support-chat');
+
+    $this->getJson(scUrl('boot').'?url=/checkout/pay')->assertJsonPath('visible', false);
+});
+
+it('gives the widget the name and picture of a staff reply, never for a visitor message', function () {
+    $conversation = scStart();
+    $conversation->messages()->create([
+        'author' => 'staff', 'body' => 'Hi!', 'slack_ts' => '1800000002.000001',
+        'author_name' => 'Sam', 'author_avatar' => 'https://example.com/sam.png',
+    ]);
+
+    $messages = $this->withCookie(SupportChat::COOKIE, $conversation->visitor_token)
+        ->getJson(scUrl('conversation'))->json('messages');
+
+    expect($messages[0])->author->toBe('visitor')->author_name->toBeNull()->author_avatar->toBeNull()
+        ->and($messages[1])->author_name->toBe('Sam')->author_avatar->toBe('https://example.com/sam.png');
 });

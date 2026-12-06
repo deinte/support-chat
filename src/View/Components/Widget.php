@@ -7,6 +7,7 @@ namespace Deinte\SupportChat\View\Components;
 use Deinte\SupportChat\Actions\ResolveConversation;
 use Deinte\SupportChat\Contracts\ContextProvider;
 use Deinte\SupportChat\Data\VisitorContext;
+use Deinte\SupportChat\Http\Controllers\BootController;
 use Deinte\SupportChat\Models\ProactiveState;
 use Deinte\SupportChat\Support\PageMatcher;
 use Deinte\SupportChat\SupportChat;
@@ -21,7 +22,7 @@ use Illuminate\View\Component;
  * With `support-chat.boot` set to `deferred` the bootstrap holds only what is the
  * same for every visitor (endpoints, copy, theme), so the markup is safe on
  * response-cached pages and single-page apps; the widget fetches the rest from
- * {@see \Deinte\SupportChat\Http\Controllers\BootController} per page.
+ * {@see BootController} per page.
  */
 final class Widget extends Component
 {

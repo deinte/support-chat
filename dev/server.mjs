@@ -20,7 +20,7 @@ const PORT = Number(process.env.PORT || 4800);
 let CSRF = randomBytes(20).toString('hex');
 const PREFIX = '/support-chat';
 const LIMITS = { message_length: 2000, per_minute: 6, duplicate_seconds: 30 };
-const FALLBACK_EMAIL = 'hallo@digitaleuitnodiging.be';
+const FALLBACK_EMAIL = 'hello@example.com';
 
 /* ------------------------------------------------------------------ state */
 
@@ -295,14 +295,14 @@ function bootstrap(page, req, url) {
         },
         csrf: CSRF,
         stylesheet: `${PREFIX}/assets/widget.css`,
-        agent: { name: 'Dante', role: 'Oprichter', avatar: '/dev/avatar.svg' },
+        agent: { name: 'Sam', role: 'Support', avatar: '/dev/avatar.svg' },
         availability: state.availability,
         identified: visitor.identified,
         has_conversation: Boolean(conversation),
         unread: conversation ? unread(conversation) : 0,
         copy: {
-            bubble_label: 'Vragen? Stuur Dante een berichtje 👋',
-            greeting: 'Hoi! Ik ben Dante, ik heb Digitale Uitnodiging gebouwd. Waarmee kan ik je helpen?',
+            bubble_label: 'Vragen? Stuur Sam een berichtje 👋',
+            greeting: 'Hoi! Ik ben Sam, ik heb dit product gebouwd. Waarmee kan ik je helpen?',
             online: 'Online',
             away: 'Even weg',
             close: 'Sluiten',
@@ -315,9 +315,9 @@ function bootstrap(page, req, url) {
             email_hint: 'Zo krijg je mijn antwoord ook als je deze pagina sluit.',
             email_save: 'Bewaar',
             email_saved: 'We antwoorden zo snel mogelijk. Duurt het toch wat langer, dan krijg je ons antwoord per mail.',
-            reply_time_notice: 'Dante antwoordt meestal binnen een paar uur, we mailen je',
-            reply_time_notice_no_email: 'Dante antwoordt meestal binnen een paar uur. Laat je e-mailadres achter, dan mailen we je het antwoord.',
-            privacy_note: 'Je bericht komt rechtstreeks bij Dante terecht.',
+            reply_time_notice: 'Sam antwoordt meestal binnen een paar uur, we mailen je',
+            reply_time_notice_no_email: 'Sam antwoordt meestal binnen een paar uur. Laat je e-mailadres achter, dan mailen we je het antwoord.',
+            privacy_note: 'Je bericht komt rechtstreeks bij Sam terecht.',
             privacy_link: 'Privacy',
             error_generic: 'Er ging iets mis. Probeer het zo meteen opnieuw.',
             retry: 'Opnieuw proberen',

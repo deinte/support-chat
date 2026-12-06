@@ -7,9 +7,9 @@ change.
 ## Goals and boundaries
 
 - A self-contained Laravel package (`deinte/support-chat`, namespace `Deinte\SupportChat`)
-  that lives in `packages/support-chat` and is required by the host through a Composer
-  path repository. Moving the directory to its own repository must be all it takes to
-  publish it.
+  in its own repository (github.com/deinte/support-chat), required by each host app
+  through a Composer `vcs` repository. Several apps run it, so a change lands in the
+  package once and reaches every host with a version bump.
 - The package never references the host: no `App\` classes, no host models, no host
   route names, no product name, no person's name, no plan names, no Dutch marketing copy.
   Everything host-specific arrives through config and contracts.
@@ -21,7 +21,7 @@ change.
 ## Directory layout
 
 ```
-packages/support-chat/
+support-chat/
   composer.json
   README.md                        setup, config keys, Slack manifest, trigger schema
   docs/architecture.md             this file
@@ -318,16 +318,22 @@ When a staff reply is stored (`Actions\ReceiveStaffReply`):
      (default 45).
    - `Async` otherwise. Both bounds are inclusive (300 seconds is still live, 301 is not).
 4. `SendReplyFallback` is queued with a delay: `fallback.delay_seconds` (default 60) for
-   `Async`, `fallback.live_unread_seconds` (default 600, `null` disables) for `Live`.
+   `Async`, `live.presence_seconds` (default 45) for `Live`. It is unique per
+   conversation until it runs, so later replies do not queue their own.
 
 `SendReplyFallback` collects the staff messages that are newer than
 `visitor_last_read_at` and have no `notified_at`. It does nothing when that set is empty
 (the visitor read them in the widget) or when the conversation has no usable email
-address. Otherwise it calls the `ReplyNotifier` once with all of them and a temporary
-signed `continue` URL (`continue.link_days`, default 7), then stamps `notified_at`.
+address. While the visitor is still present (`last_seen_at` within
+`live.presence_seconds`) and the oldest of those replies is younger than
+`fallback.live_unread_seconds` (default 600), it queues itself again after
+`live.presence_seconds` instead of mailing. With `live_unread_seconds` null it never
+mails while the visitor is present. Otherwise it calls the `ReplyNotifier` once with
+all of them and a temporary signed `continue` URL (`continue.link_days`, default 7,
+signed for the host in `context.origin` when known), then stamps `notified_at`.
 
-So a live reply that the visitor reads never produces a mail, an async reply is mailed
-after a short grace period, and several quick staff replies become one mail.
+So a reply the visitor reads never produces a mail, a reply to a visitor who left is
+mailed within a minute, and several quick staff replies become one mail.
 
 The widget shows `copy.reply_time_notice` once `awaiting_reply_since` is older than the
 reply window. When no email is known it shows `copy.reply_time_notice_no_email` with an
@@ -488,8 +494,10 @@ Behaviour the widget must honour:
   resumes on visibility. With `broadcast.enabled` and a global `window.Echo`, it listens
   on `channel_prefix + conversation.id` for `.conversation.updated` (so
   `ConversationUpdated::broadcastAs()` returns `conversation.updated`) and fetches on
-  every event, and keeps a `poll_max_seconds` poll as a safety net. Without a conversation
-  nothing polls.
+  every event, and keeps a heartbeat poll just inside `live.presence_seconds` as a
+  safety net. Without Echo the back-off also stops at that heartbeat while a reply is
+  awaited or unread, so a visitor who is still on the site is never mailed as "gone".
+  Without a conversation nothing polls.
 - Survives Livewire `wire:navigate` page swaps: it re-mounts when its root element is
   replaced (on `livewire:navigated` and a one-second check) and never double-initialises
   (a second evaluation of the script only re-mounts). Tab-session state lives in
@@ -581,8 +589,8 @@ boot), so the host scheduler file is not touched.
 
 ## Testing approach
 
-Package tests live in `packages/support-chat/tests` and run in the host's Pest run (the
-directory is added to the host's Feature suite). They bind `Testing\FakeContextProvider`
-and `Testing\FakeSlackClient`, never a host class, and an architecture test asserts that
-nothing in `Deinte\SupportChat` uses the `App` namespace. On extraction the base test case
-is swapped for Orchestra Testbench; nothing else changes.
+Package tests live in `tests` and run on Orchestra Testbench (`composer test`, and on
+every push in GitHub Actions). They bind `Testing\FakeContextProvider` and
+`Testing\FakeSlackClient`, never a host class, and an architecture test asserts that
+nothing in `Deinte\SupportChat` uses the `App` namespace. Host apps test their own
+wiring (context provider, views, admin) in their own suites.

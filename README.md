@@ -27,19 +27,18 @@ php artisan vendor:publish --tag=support-chat-config   # optional
 The service provider is auto-discovered. Optional publish tags: `support-chat-migrations`,
 `support-chat-views`, `support-chat-lang`.
 
-While the package lives inside a host repository, it is required through a Composer path
-repository:
+The package is not on Packagist. Add the repository to the app's `composer.json` first:
 
 ```json
 "repositories": [
-    { "type": "path", "url": "packages/support-chat", "options": { "reference": "config" } }
+    { "type": "vcs", "url": "https://github.com/deinte/support-chat.git" }
 ],
-"require": { "deinte/support-chat": "^0.1" }
+"require": { "deinte/support-chat": "^0.2" }
 ```
 
-`packages/support-chat/composer.json` carries a fixed `"version": "0.1.0"` so the lock file
-entry is the same on every branch. Remove that `version` field when the package moves to its
-own repository and gets tags.
+To work on the package from an app, swap that entry for a path repository pointing at a
+local clone (`{ "type": "path", "url": "../support-chat", "options": { "symlink": true } }`)
+and require `"deinte/support-chat": "*@dev"`; switch back before committing.
 
 ### Host wiring
 
@@ -382,7 +381,9 @@ with an empty payload. It is only a nudge: the widget fetches through its normal
 cookie-protected endpoint, so the channel leaks nothing and needs no auth route. A
 broadcaster that is down is logged and ignored; the reply is never lost. With Echo
 connected the widget keeps a heartbeat poll just inside `live.presence_seconds`, so the
-visitor stays "present" and the email fallback knows when they leave.
+visitor stays "present" and the email fallback knows when they leave. Without Echo the
+poll does the same while a reply is awaited or unread, so polling alone also mails only
+once the visitor has left.
 
 ## Inbound email replies (not built in)
 

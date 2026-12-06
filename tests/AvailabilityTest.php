@@ -8,8 +8,6 @@ use Deinte\SupportChat\Availability\SlackPresenceAvailability;
 use Deinte\SupportChat\Enums\AvailabilityStatus;
 use Deinte\SupportChat\SupportChat;
 
-require_once __DIR__.'/helpers.php';
-
 beforeEach(function () {
     [$this->slack] = supportChat();
     config(['support-chat.availability.timezone' => 'Europe/Brussels']);

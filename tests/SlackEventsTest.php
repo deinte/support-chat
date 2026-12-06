@@ -12,8 +12,6 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
-require_once __DIR__.'/helpers.php';
-
 beforeEach(function () {
     Mail::fake();
     [$this->slack] = supportChat();
@@ -166,13 +164,18 @@ describe('who wrote a staff reply', function () {
             ->author_name->toBeNull();
     });
 
-    it('takes the name from the configured map without asking Slack', function () {
-        config(['support-chat.slack.staff_names' => ['U0SAM' => 'Sam']]);
+    it('takes the name and picture from the configured maps without asking Slack', function () {
+        config([
+            'support-chat.slack.staff_names' => ['U0SAM' => 'Sam'],
+            'support-chat.slack.staff_avatars' => ['U0SAM' => 'https://example.com/sam.png'],
+        ]);
         $this->slack->users['U0SAM'] = ['profile' => ['first_name' => 'Samuel']];
 
         scSlackEvent(scThreadReply($this->conversation, 'Hello', ['user' => 'U0SAM']))->assertOk();
 
-        expect(staffReply($this->conversation)->author_name)->toBe('Sam')
+        expect(staffReply($this->conversation))
+            ->author_name->toBe('Sam')
+            ->author_avatar->toBe('https://example.com/sam.png')
             ->and($this->slack->userInfoCalls)->toBe(0);
     });
 
@@ -187,6 +190,26 @@ describe('who wrote a staff reply', function () {
         expect($this->conversation->messages()->where('author', 'staff')->orderBy('id')->pluck('author_name')->all())
             ->toBe(['Sam', 'Sam', 'Alex Doe'])
             ->and($this->slack->userInfoCalls)->toBe(2);
+    });
+
+    it('stores the 72px profile picture from Slack, else the 48px one, with the same lookup as the name', function () {
+        $this->slack->users['U0SAM'] = ['profile' => ['first_name' => 'Sam', 'image_72' => 'https://avatars.slack-edge.com/sam_72.png', 'image_48' => 'https://avatars.slack-edge.com/sam_48.png']];
+        $this->slack->users['U0ALEX'] = ['profile' => ['first_name' => 'Alex', 'image_48' => 'https://avatars.slack-edge.com/alex_48.png']];
+
+        scSlackEvent(scThreadReply($this->conversation, 'First', ['user' => 'U0SAM']))->assertOk();
+        scSlackEvent(scThreadReply($this->conversation, 'Second', ['user' => 'U0ALEX']))->assertOk();
+
+        expect($this->conversation->messages()->where('author', 'staff')->orderBy('id')->pluck('author_avatar')->all())
+            ->toBe(['https://avatars.slack-edge.com/sam_72.png', 'https://avatars.slack-edge.com/alex_48.png'])
+            ->and($this->slack->userInfoCalls)->toBe(2);
+    });
+
+    it('ignores a profile picture that is not an http(s) URL', function () {
+        $this->slack->users['U0SAM'] = ['profile' => ['first_name' => 'Sam', 'image_72' => 'javascript:alert(1)']];
+
+        scSlackEvent(scThreadReply($this->conversation, 'Hello', ['user' => 'U0SAM']))->assertOk();
+
+        expect(staffReply($this->conversation)->author_avatar)->toBeNull();
     });
 
     it('keeps the name a reply was stored with when the person is renamed later', function () {

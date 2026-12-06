@@ -5,8 +5,6 @@ declare(strict_types=1);
 use Deinte\SupportChat\SupportChat;
 use Illuminate\Support\Facades\Route;
 
-require_once __DIR__.'/helpers.php';
-
 beforeEach(function () {
     supportChat();
 });
@@ -50,7 +48,7 @@ it('registers its routes before any catch-all route of the host', function () {
         }
     }
 
-    expect($packageIndexes)->toHaveCount(9);
+    expect($packageIndexes)->toHaveCount(10);
 
     if ($catchAllIndexes !== []) {
         expect(max($packageIndexes))->toBeLessThan(min($catchAllIndexes));

@@ -8,8 +8,6 @@ use Deinte\SupportChat\Models\Conversation;
 use Deinte\SupportChat\Models\Message;
 use Illuminate\Console\Scheduling\Schedule;
 
-require_once __DIR__.'/helpers.php';
-
 beforeEach(function () {
     supportChat();
     config(['support-chat.retention.days' => 365, 'support-chat.retention.auto_close_days' => 30]);

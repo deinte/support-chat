@@ -8,8 +8,6 @@ use Deinte\SupportChat\Models\Message;
 use Deinte\SupportChat\SupportChat;
 use Illuminate\Support\Facades\Mail;
 
-require_once __DIR__.'/helpers.php';
-
 beforeEach(function () {
     Mail::fake();
     [$this->slack, $this->contexts] = supportChat();

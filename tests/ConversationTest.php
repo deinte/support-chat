@@ -9,8 +9,6 @@ use Deinte\SupportChat\Models\Message;
 use Deinte\SupportChat\SupportChat;
 use Illuminate\Support\Facades\Mail;
 
-require_once __DIR__.'/helpers.php';
-
 beforeEach(function () {
     Mail::fake();
     [$this->slack, $this->contexts] = supportChat();
@@ -248,6 +246,25 @@ it('lets an identified visitor claim the anonymous conversation their cookie poi
         ->user_id->toBe('7')
         ->name->toBe('Sam')
         ->email->toBe('sam@example.com');
+
+    $this->slack->assertRepliedInThread($conversation->slack_thread_ts);
+    $announcements = count($this->slack->repliesIn($conversation->slack_thread_ts));
+
+    $this->withCookie(SupportChat::COOKIE, $conversation->visitor_token)->getJson(scUrl('conversation'));
+
+    expect($this->slack->repliesIn($conversation->slack_thread_ts))->toHaveCount($announcements);
+});
+
+it('no longer opens a claimed chat from the cookie once the visitor signs out', function () {
+    $conversation = scStart();
+    $this->contexts->actingAs(new VisitorContext(userId: '7', name: 'Sam'));
+    $this->withCookie(SupportChat::COOKIE, $conversation->visitor_token)->getJson(scUrl('conversation'));
+
+    $this->contexts->actingAs(new VisitorContext);
+
+    $this->withCookie(SupportChat::COOKIE, $conversation->visitor_token)
+        ->getJson(scUrl('conversation'))
+        ->assertJsonPath('conversation', null);
 });
 
 it('touches last_seen_at on every poll without counting it as activity', function () {

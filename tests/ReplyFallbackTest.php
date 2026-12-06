@@ -12,8 +12,6 @@ use Deinte\SupportChat\SupportChat;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 
-require_once __DIR__.'/helpers.php';
-
 beforeEach(function () {
     Mail::fake();
     [$this->slack] = supportChat();
@@ -51,7 +49,7 @@ it('decides live or async on both sides of each boundary', function (int $wroteA
     'gone 46s' => [10, 46, ReplyMode::Async],
 ]);
 
-it('queues the fallback with the async delay or the live-unread delay', function (int $wroteAgo, int $seenAgo, int $delay) {
+it('queues the check with the async delay, or after one missed heartbeat for a live reply', function (int $wroteAgo, int $seenAgo, int $delay) {
     $conversation = scConversationAt($wroteAgo, $seenAgo);
     Queue::fake([SendReplyFallback::class]);
 
@@ -59,18 +57,60 @@ it('queues the fallback with the async delay or the live-unread delay', function
 
     Queue::assertPushed(SendReplyFallback::class, fn (SendReplyFallback $job) => $job->conversationId === $conversation->id && $job->delay === $delay);
 })->with([
-    'live' => [10, 5, 600],
+    'live' => [10, 5, 45],
     'async' => [400, 5, 60],
 ]);
 
-it('queues no live fallback when live_unread_seconds is null', function () {
-    config(['support-chat.fallback.live_unread_seconds' => null]);
-    $conversation = scConversationAt(10, 5);
+/** A staff reply stored $ago seconds ago, without queueing anything. */
+function scStaffReplyAgo(Conversation $conversation, int $ago, string $body = 'Answer'): void
+{
+    $conversation->messages()->create(['author' => 'staff', 'body' => $body, 'slack_ts' => (string) microtime(true)])
+        ->forceFill(['created_at' => now()->subSeconds($ago)])->save();
+}
+
+it('checks again later while the visitor is still on the site', function () {
+    $conversation = scConversationAt(30, 10);
+    scStaffReplyAgo($conversation, 45);
     Queue::fake([SendReplyFallback::class]);
 
-    scSlackEvent(scThreadReply($conversation, 'Answer'));
+    (new SendReplyFallback($conversation->id))->handle(app(ReplyNotifier::class));
 
+    Mail::assertNothingSent();
+    Queue::assertPushed(SendReplyFallback::class, fn (SendReplyFallback $job) => $job->conversationId === $conversation->id && $job->delay === 45);
+});
+
+it('mails as soon as the visitor has missed a heartbeat', function () {
+    $conversation = scConversationAt(30, 46);
+    scStaffReplyAgo($conversation, 45);
+
+    (new SendReplyFallback($conversation->id))->handle(app(ReplyNotifier::class));
+
+    Mail::assertSent(StaffReplyMail::class);
+});
+
+it('mails anyway once the oldest unread reply waited live_unread_seconds, even while the visitor stays', function () {
+    $conversation = scConversationAt(700, 5);
+    scStaffReplyAgo($conversation, 600);
+    Queue::fake([SendReplyFallback::class]);
+
+    (new SendReplyFallback($conversation->id))->handle(app(ReplyNotifier::class));
+
+    Mail::assertSent(StaffReplyMail::class);
     Queue::assertNotPushed(SendReplyFallback::class);
+});
+
+it('never mails while the visitor stays when live_unread_seconds is null, but does once they leave', function () {
+    config(['support-chat.fallback.live_unread_seconds' => null]);
+    $conversation = scConversationAt(4000, 5);
+    scStaffReplyAgo($conversation, 3600);
+    Queue::fake([SendReplyFallback::class]);
+
+    (new SendReplyFallback($conversation->id))->handle(app(ReplyNotifier::class));
+    Mail::assertNothingSent();
+
+    $this->travel(46)->seconds();
+    (new SendReplyFallback($conversation->id))->handle(app(ReplyNotifier::class));
+    Mail::assertSent(StaffReplyMail::class);
 });
 
 it('sends no mail for a live reply the visitor read in the widget', function () {
