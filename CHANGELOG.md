@@ -2,6 +2,12 @@
 
 All notable changes to `deinte/support-chat` are documented in this file.
 
+## 2.2.0 - 2026-12-06
+
+- The widget says "also emailed" under a staff reply that went out by mail: messages in
+  the conversation payload carry `mailed_at`, and a known message picks it up on the next
+  poll. New copy key `mailed`.
+
 ## 2.1.0 - 2026-12-06
 
 - Visitors get a profile picture with their initials in Slack instead of the emoji: from

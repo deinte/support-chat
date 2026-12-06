@@ -14,6 +14,7 @@ return [
     'send' => 'Send',
     'placeholder' => 'Write a message…',
     'you' => 'You',
+    'mailed' => 'also emailed',
     'unread' => ':count unread messages',
     'email_label' => 'Your email address',
     'email_placeholder' => 'you@example.com',

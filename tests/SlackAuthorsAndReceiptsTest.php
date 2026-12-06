@@ -176,3 +176,21 @@ describe('receipts', function () {
         $mock->assertSentCount(2);
     });
 });
+
+it('tells the widget which replies also went out by mail', function () {
+    $this->freezeSecond();
+    $conversation = scStart();
+    $conversation->forceFill(['email' => 'visitor@example.com', 'last_visitor_message_at' => now()->subHour(), 'last_seen_at' => now()->subHour()])->save();
+    scSlackStaffReply($conversation, '1800000000.000101', 'Mailed answer');
+
+    (new SendReplyFallback($conversation->id))->handle(app(ReplyNotifier::class));
+    scSlackStaffReply($conversation, '1800000000.000102', 'Live answer');
+
+    $messages = collect($this->withCookie(SupportChat::COOKIE, $conversation->visitor_token)
+        ->getJson(scUrl('conversation'))->assertOk()->json('messages'))->keyBy('body');
+
+    expect($messages['Mailed answer']['mailed_at'])->toBe(now()->toIso8601ZuluString())
+        ->and($messages['Live answer']['mailed_at'])->toBeNull()
+        ->and($messages['Hello, I have a question']['mailed_at'])->toBeNull()
+        ->and(SupportChat::copy())->toHaveKey('mailed');
+});

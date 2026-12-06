@@ -30,7 +30,9 @@ final class Payload
      * Staff messages carry who wrote them (name and picture), so the widget can
      * show the person instead of the generic agent.
      *
-     * @return array{id: int, author: string, body: string, created_at: string, author_name: string|null, author_avatar: string|null}
+     * A staff reply that also went out by mail carries when (`mailed_at`).
+     *
+     * @return array{id: int, author: string, body: string, created_at: string, author_name: string|null, author_avatar: string|null, mailed_at: string|null}
      */
     public static function message(Message $message): array
     {
@@ -43,6 +45,7 @@ final class Payload
             'created_at' => $message->created_at->toIso8601ZuluString(),
             'author_name' => $staff ? $message->author_name : null,
             'author_avatar' => $staff ? $message->author_avatar : null,
+            'mailed_at' => $staff ? $message->notified_at?->toIso8601ZuluString() : null,
         ];
     }
 }

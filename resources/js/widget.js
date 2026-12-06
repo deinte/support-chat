@@ -347,7 +347,12 @@
     function mergeMessages(incoming) {
         for (const message of incoming) {
             if (!isObject(message) || typeof message.body !== 'string') continue;
-            if (S.messages.some((known) => known.id === message.id)) continue;
+            const known = S.messages.find((existing) => existing.id === message.id);
+            if (known) {
+                // A reply can be mailed after the widget first saw it.
+                known.mailed_at = message.mailed_at;
+                continue;
+            }
             S.messages.push(message);
         }
         S.messages.sort((a, b) => (typeof a.id === 'number' && typeof b.id === 'number' ? a.id - b.id : 0));
@@ -1114,6 +1119,7 @@
             const next = items[index + 1];
             node.classList.toggle('sc-msg--end', !next || next.author !== message.author || text(next.author_name) !== text(message.author_name));
             node.classList.toggle('sc-msg--pending', message.pending === true);
+            updateMeta(node, message);
             const expected = previous ? previous.nextSibling : el.list.firstChild;
             if (expected !== node) el.list.insertBefore(node, expected);
             previous = node;
@@ -1135,8 +1141,7 @@
             ? { name: text(message.author_name) || S.cfg.agent.name, avatar: text(message.author_avatar) }
             : null;
         const who = author === 'visitor' ? copy('you') : author === 'staff' ? (person ? person.name : S.cfg.agent.name) : '';
-        const time = message.created_at ? formatTime(message.created_at) : '';
-        return h(
+        const node = h(
             'li',
             { class: 'sc-msg sc-msg--' + author },
             author === 'staff' ? h('span', { class: 'sc-msg-avatar' }, face(false, person)) : null,
@@ -1145,9 +1150,28 @@
                 { class: 'sc-msg-main' },
                 who ? h('span', { class: 'sc-sr', text: who + ': ' }) : null,
                 body,
-                h('span', { class: 'sc-time', 'aria-hidden': person ? 'true' : null, text: person && time ? person.name + ' · ' + time : time }),
+                h('span', { class: 'sc-time', 'aria-hidden': person ? 'true' : null }),
+                h('span', { class: 'sc-sr sc-mailed-sr' }),
             ),
         );
+        node.scPerson = person;
+        updateMeta(node, message);
+        return node;
+    }
+
+    // The line under a message: who and when, plus "also emailed" once a reply went out by
+    // mail. Kept up to date because a reply can be mailed after it was first shown.
+    function updateMeta(node, message) {
+        const time = message.created_at ? formatTime(message.created_at) : '';
+        const mailed = text(message.mailed_at) ? copy('mailed') : '';
+        const person = node.scPerson;
+        const meta = [person && time ? person.name : '', time, mailed].filter(Boolean).join(' · ');
+        const timeEl = node.querySelector('.sc-time');
+        const mailedEl = node.querySelector('.sc-mailed-sr');
+        if (timeEl && timeEl.textContent !== meta) timeEl.textContent = meta;
+        // The visible line is hidden from screen readers when it repeats the name; say the mail part anyway.
+        const spoken = person && mailed ? ' (' + mailed + ')' : '';
+        if (mailedEl && mailedEl.textContent !== spoken) mailedEl.textContent = spoken;
     }
 
     // One card at the end of the message list carries every email prompt, so there is only

@@ -14,6 +14,7 @@ return [
     'send' => 'Versturen',
     'placeholder' => 'Schrijf een bericht…',
     'you' => 'Jij',
+    'mailed' => 'ook gemaild',
     'unread' => ':count ongelezen berichten',
     'email_label' => 'Je e-mailadres',
     'email_placeholder' => 'jij@voorbeeld.be',

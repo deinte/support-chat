@@ -32,6 +32,7 @@ final class Widget extends Component
         'you', 'unread', 'email_label', 'email_placeholder', 'email_hint', 'email_save',
         'email_saved', 'reply_time_notice', 'reply_time_notice_no_email', 'privacy_note',
         'privacy_link', 'error_generic', 'retry', 'quick_replies_label', 'closed_notice',
+        'mailed',
     ];
 
     /**
