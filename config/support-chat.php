@@ -130,8 +130,11 @@ return [
         // Either a string such as "mon-fri 09:00-17:30; sat 10:00-12:00" or an
         // array keyed mon..sun with a [from, until] pair or null. Empty: unknown.
         'hours' => env('SUPPORT_CHAT_HOURS'),
-        // Slack user ids for SlackPresenceAvailability (needs users:read).
+        // SlackPresenceAvailability (needs users:read) watches the Slack users who
+        // answered a chat in the last detect_days days. Listing user ids here
+        // (U0123ABCD,U0456EFGH) overrides that; normally leave it empty.
         'slack_user_ids' => array_values(array_filter(explode(',', (string) env('SUPPORT_CHAT_SLACK_USER_IDS', '')))),
+        'detect_days' => 30,
         'cache_seconds' => 60,
     ],
 

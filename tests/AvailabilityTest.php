@@ -6,7 +6,9 @@ use Carbon\CarbonImmutable;
 use Deinte\SupportChat\Availability\ScheduleAvailability;
 use Deinte\SupportChat\Availability\SlackPresenceAvailability;
 use Deinte\SupportChat\Enums\AvailabilityStatus;
+use Deinte\SupportChat\Models\Conversation;
 use Deinte\SupportChat\SupportChat;
+use Illuminate\Support\Facades\DB;
 
 beforeEach(function () {
     [$this->slack] = supportChat();
@@ -94,4 +96,67 @@ it('sends the reachable state to the widget, which has copy for it', function ()
         ->assertJsonPath('availability', 'reachable');
 
     expect(SupportChat::text('reachable'))->not->toBe('');
+});
+
+describe('finding out whose presence counts', function () {
+    beforeEach(fn () => config([
+        'support-chat.availability.slack_user_ids' => [],
+        'support-chat.availability.hours' => null,
+    ]));
+
+    function scStaffReply(Conversation $conversation, ?string $slackUserId, int $daysAgo): void
+    {
+        $conversation->messages()->create(['author' => 'staff', 'body' => 'Answer', 'slack_ts' => (string) microtime(true), 'slack_user_id' => $slackUserId])
+            ->forceFill(['created_at' => now()->subDays($daysAgo)])->save();
+    }
+
+    it('watches the Slack users who answered a chat recently, without any configuration', function () {
+        $conversation = scStart();
+        scStaffReply($conversation, 'U0OLD', 31);
+        scStaffReply($conversation, null, 1);
+        scStaffReply($conversation, 'U0SAM', 3);
+        scStaffReply($conversation, 'U0SAM', 2);
+        // Only U0SAM counts: U0OLD answered too long ago, the null reply came from the host app.
+        $this->slack->presence = ['U0SAM' => 'away', 'U0OLD' => 'active'];
+
+        expect(app(SlackPresenceAvailability::class)->status())->toBe(AvailabilityStatus::Reachable)
+            ->and($this->slack->presenceCalls)->toBe(1);
+
+        cache()->flush();
+        $this->slack->presence = ['U0SAM' => 'active'];
+        expect(app(SlackPresenceAvailability::class)->status())->toBe(AvailabilityStatus::Online);
+    });
+
+    it('asks nobody and follows the opening hours until someone has answered', function () {
+        config(['support-chat.availability.hours' => 'mon-sun 00:00-23:59']);
+
+        expect(app(SlackPresenceAvailability::class)->status())->toBe(AvailabilityStatus::Online)
+            ->and($this->slack->presenceCalls)->toBe(0);
+
+        scStaffReply(scStart(), 'U0SAM', 0);
+        $this->slack->presence = ['U0SAM' => 'away'];
+
+        expect(app(SlackPresenceAvailability::class)->status())->toBe(AvailabilityStatus::Reachable)
+            ->and($this->slack->presenceCalls)->toBe(1);
+    });
+
+    it('lets configured ids override the detected ones', function () {
+        scStaffReply(scStart(), 'U0SAM', 1);
+        config(['support-chat.availability.slack_user_ids' => ['U0LEAD']]);
+        $this->slack->presence = ['U0SAM' => 'active', 'U0LEAD' => 'away'];
+
+        expect(app(SlackPresenceAvailability::class)->status())->toBe(AvailabilityStatus::Reachable);
+    });
+
+    it('looks the repliers up once per cache period', function () {
+        scStaffReply(scStart(), 'U0SAM', 1);
+        $this->slack->presence = ['U0SAM' => 'active'];
+        DB::enableQueryLog();
+
+        app(SlackPresenceAvailability::class)->status();
+        app(SlackPresenceAvailability::class)->status();
+
+        expect(collect(DB::getQueryLog())->filter(fn (array $query) => str_contains($query['query'], 'support_chat_messages')))->toHaveCount(1)
+            ->and($this->slack->presenceCalls)->toBe(1);
+    });
 });

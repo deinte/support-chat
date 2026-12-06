@@ -2,6 +2,12 @@
 
 All notable changes to `deinte/support-chat` are documented in this file.
 
+## 1.2.0 - 2026-12-06
+
+- `SlackPresenceAvailability` needs no user ids any more: it watches the Slack users who
+  answered a chat in the last `availability.detect_days` (30) days. Until someone has
+  answered, the opening hours decide. `availability.slack_user_ids` still overrides.
+
 ## 1.1.0 - 2026-12-06
 
 - New availability state `Reachable`: with `SlackPresenceAvailability`, staff who are away

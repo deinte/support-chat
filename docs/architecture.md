@@ -350,8 +350,10 @@ renders a ring in the online colour.
   unset or empty means automatic.
 - `ScheduleAvailability`: `availability.timezone` and `availability.hours` (per weekday a
   `[from, until]` pair or `null`). No hours configured means `Unknown`.
-- `SlackPresenceAvailability`: `users.getPresence` for `availability.slack_user_ids`
-  (needs the `users:read` bot scope), cached `availability.cache_seconds`. `active` for
+- `SlackPresenceAvailability`: `users.getPresence` (needs the `users:read` bot scope) for
+  the Slack users who answered a chat in the last `availability.detect_days` (30) days,
+  at most ten, most recent first; `availability.slack_user_ids` overrides that list.
+  With nobody known yet it answers with the schedule. Cached `availability.cache_seconds`. `active` for
   any listed user means `Online`, at any hour. When all of them are away the schedule
   decides: outside the opening hours `Away`, inside them (or without hours) `Reachable`,
   because a new chat still notifies their phone. On any API error it falls back to the
