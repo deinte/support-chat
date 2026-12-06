@@ -112,7 +112,7 @@ If your app adds CSRF exceptions by path, nothing is needed for them.
 | `availability.manual` | `SUPPORT_CHAT_AVAILABLE` | `null` | `true`/`false` forces online/away; unset or empty is automatic |
 | `availability.timezone` | `SUPPORT_CHAT_TIMEZONE` | `APP_TIMEZONE` | Time zone of the opening hours |
 | `availability.hours` | `SUPPORT_CHAT_HOURS` | `null` | `"mon-fri 09:00-17:30; sat 10:00-12:00"` or `['mon' => ['09:00', '17:30'], 'sun' => null, …]` |
-| `availability.slack_user_ids` | `SUPPORT_CHAT_SLACK_USER_IDS` | `[]` | Comma-separated user ids for Slack presence |
+| `availability.slack_user_ids` | `SUPPORT_CHAT_SLACK_USER_IDS` | `[]` | Comma-separated user ids for `SlackPresenceAvailability`: active is online; away is reachable inside the hours, away outside them |
 | `availability.cache_seconds` | | `60` | Cache of the presence lookup |
 | `broadcast.enabled` | `SUPPORT_CHAT_BROADCAST` | `false` | Push a nudge to the widget when a reply arrives |
 | `broadcast.channel_prefix` | | `support-chat.` | Public channel name prefix |

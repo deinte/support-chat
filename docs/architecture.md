@@ -68,7 +68,7 @@ host swaps them in `config/support-chat.php` without touching the package.
 | Contract | Default | Purpose |
 | --- | --- | --- |
 | `Contracts\ContextProvider` | `Support\NullContextProvider` (everyone anonymous) | Who is this visitor and what should staff know |
-| `Contracts\Availability` | `Availability\ScheduleAvailability` | online / away / unknown |
+| `Contracts\Availability` | `Availability\ScheduleAvailability` | online / reachable / away / unknown |
 | `Contracts\ReplyNotifier` | `Mail\MailReplyNotifier` | Deliver a staff reply to an absent visitor |
 | `Contracts\InboundEmailDriver` | `Inbound\NullInboundEmailDriver` | Parse an inbound-mail webhook into `Data\InboundEmail` |
 | `Contracts\SlackClient` | `Slack\HttpSlackClient` | Slack Web API calls, through the Saloon `Slack\SlackConnector` |
@@ -108,10 +108,10 @@ interface SlackClient
 {
     /** @throws SlackException */
     public function postMessage(string $channel, string $text, array $blocks = [], ?string $threadTs = null): SlackMessageRef;
-    /** @throws SlackException  'active' | 'away' */
-    public function presence(string $userId): string;
-    /** @throws SlackException  the users.info `user` object (needs users:read) */
-    public function userInfo(string $userId): array;
+    /** @throws SlackException  needs users:read */
+    public function presence(string $userId): SlackPresence;
+    /** @throws SlackException  name and https avatar from users.info (needs users:read) */
+    public function userInfo(string $userId): SlackUser;
 }
 
 interface StaffNameResolver
@@ -342,7 +342,9 @@ inline email field instead.
 
 ## Availability
 
-`AvailabilityStatus`: `Online`, `Away`, `Unknown`. `Unknown` renders no indicator at all.
+`AvailabilityStatus`: `Online`, `Reachable`, `Away`, `Unknown`. `Unknown` renders no
+indicator at all; `Reachable` (not at the screen, but notified and often back quickly)
+renders a ring in the online colour.
 
 - `availability.manual` (`SUPPORT_CHAT_AVAILABLE`): `true` or `false` forces the answer;
   unset or empty means automatic.
@@ -350,7 +352,10 @@ inline email field instead.
   `[from, until]` pair or `null`). No hours configured means `Unknown`.
 - `SlackPresenceAvailability`: `users.getPresence` for `availability.slack_user_ids`
   (needs the `users:read` bot scope), cached `availability.cache_seconds`. `active` for
-  any listed user means `Online`. On any API error it falls back to the schedule.
+  any listed user means `Online`, at any hour. When all of them are away the schedule
+  decides: outside the opening hours `Away`, inside them (or without hours) `Reachable`,
+  because a new chat still notifies their phone. On any API error it falls back to the
+  schedule.
 
 ## Widget
 
@@ -437,6 +442,7 @@ names are ignored.
 | `--sc-on-highlight` | Badge text | `#ffffff` |
 | `--sc-focus` | Focus ring (2px, offset 2px) | `#2557d6` |
 | `--sc-online` / `--sc-away` | Availability dot | green / amber |
+| `--sc-reachable` | Ring of the reachable dot | `--sc-online` |
 | `--sc-error` | Failed-send icon, field errors | `#b3261e` |
 | `--sc-radius` | Panel and teaser corners | `16px` |
 | `--sc-radius-message` | Message bubble corners | `18px` |
@@ -457,7 +463,7 @@ nothing (or drops the element), never a fallback text.
 | --- | --- |
 | `bubble_label` | Bubble text on wide screens and the bubble's accessible name |
 | `greeting` | First staff-style message in the panel (a clicked teaser replaces it) |
-| `online`, `away` | Availability label in the header and the bubble's accessible name |
+| `online`, `reachable`, `away` | Availability label in the header and the bubble's accessible name |
 | `close`, `dismiss`, `send` | Accessible names of the close, teaser-dismiss and send buttons |
 | `placeholder` | Composer placeholder and accessible name |
 | `you` | Screen-reader prefix of visitor messages (staff messages use `agent.name`) |

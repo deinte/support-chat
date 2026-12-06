@@ -28,7 +28,7 @@ final class Widget extends Component
 {
     /** The copy keys the widget reads; everything else in the lang file stays server-side. */
     public const COPY_KEYS = [
-        'bubble_label', 'greeting', 'online', 'away', 'close', 'dismiss', 'send', 'placeholder',
+        'bubble_label', 'greeting', 'online', 'away', 'reachable', 'close', 'dismiss', 'send', 'placeholder',
         'you', 'unread', 'email_label', 'email_placeholder', 'email_hint', 'email_save',
         'email_saved', 'reply_time_notice', 'reply_time_notice_no_email', 'privacy_note',
         'privacy_link', 'error_generic', 'retry', 'quick_replies_label', 'closed_notice',

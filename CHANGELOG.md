@@ -2,6 +2,15 @@
 
 All notable changes to `deinte/support-chat` are documented in this file.
 
+## 1.1.0 - 2026-12-06
+
+- New availability state `Reachable`: with `SlackPresenceAvailability`, staff who are away
+  in Slack during the opening hours (or when no hours are set) show as reachable instead
+  of away, since a new chat notifies their phone and they are often back within minutes.
+  Outside the hours it stays `Away`; anyone active in Slack is `Online` at any hour.
+- The widget renders it as a ring in the online colour (`--sc-reachable` to change it)
+  with the new copy key `reachable`.
+
 ## 1.0.0 - 2026-12-06
 
 A real package now: installable with Composer, documented, analysed and tested on its own.

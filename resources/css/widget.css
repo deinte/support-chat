@@ -191,6 +191,12 @@
     background: var(--sc-away);
 }
 
+/* Not at the screen but notified: a ring in the online colour. */
+.sc-dot--reachable {
+    background: var(--sc-surface);
+    box-shadow: inset 0 0 0 3px var(--sc-reachable, var(--sc-online));
+}
+
 /* ------------------------------------------------------------------ bubble */
 
 .sc-bubble {

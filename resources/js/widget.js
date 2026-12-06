@@ -1035,7 +1035,7 @@
         const el = S.el;
         if (!el || !S.cfg) return;
         const c = S.cfg;
-        const availability = S.availability === 'online' || S.availability === 'away' ? S.availability : null;
+        const availability = ['online', 'reachable', 'away'].includes(S.availability) ? S.availability : null;
         const statusText = availability ? copy(availability) : '';
 
         // Follow new content only when the visitor was already reading the end.

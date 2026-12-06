@@ -8,6 +8,7 @@ return [
     'greeting' => 'Hallo! Waarmee kunnen we helpen?',
     'online' => 'Online',
     'away' => 'Afwezig',
+    'reachable' => 'Krijgt een melding',
     'close' => 'Chat sluiten',
     'dismiss' => 'Sluiten',
     'send' => 'Versturen',

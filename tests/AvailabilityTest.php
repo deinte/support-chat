@@ -58,3 +58,40 @@ it('is online when any listed Slack user is active, cached, and falls back to th
     $this->slack->failWith('missing_scope');
     expect($availability->status())->toBe(AvailabilityStatus::Unknown);
 });
+
+it('is reachable rather than away while everyone is away in Slack inside the opening hours', function (?string $hours, string $utc, AvailabilityStatus $status) {
+    config([
+        'support-chat.availability.slack_user_ids' => ['U1'],
+        'support-chat.availability.hours' => $hours,
+        'support-chat.availability.timezone' => 'UTC',
+    ]);
+    $this->travelTo(CarbonImmutable::parse($utc));
+    $this->slack->presence = ['U1' => 'away'];
+
+    expect(app(SlackPresenceAvailability::class)->status())->toBe($status);
+})->with([
+    'inside the hours' => ['mon-fri 09:00-18:00', '2026-12-07 10:00', AvailabilityStatus::Reachable],
+    'outside the hours' => ['mon-fri 09:00-18:00', '2026-12-07 22:00', AvailabilityStatus::Away],
+    'a closed day' => ['mon-fri 09:00-18:00', '2026-12-06 10:00', AvailabilityStatus::Away],
+    'no hours set' => [null, '2026-12-07 03:00', AvailabilityStatus::Reachable],
+]);
+
+it('is online outside the opening hours when someone is active in Slack', function () {
+    config(['support-chat.availability.slack_user_ids' => ['U1'], 'support-chat.availability.hours' => 'mon-fri 09:00-18:00', 'support-chat.availability.timezone' => 'UTC']);
+    $this->travelTo(CarbonImmutable::parse('2026-12-07 23:30'));
+    $this->slack->presence = ['U1' => 'active'];
+
+    expect(app(SlackPresenceAvailability::class)->status())->toBe(AvailabilityStatus::Online);
+});
+
+it('sends the reachable state to the widget, which has copy for it', function () {
+    config(['support-chat.contracts.availability' => SlackPresenceAvailability::class, 'support-chat.availability.slack_user_ids' => ['U1']]);
+    $this->slack->presence = ['U1' => 'away'];
+    $conversation = scStart();
+
+    $this->withCookie(SupportChat::COOKIE, $conversation->visitor_token)
+        ->getJson(scUrl('conversation'))
+        ->assertJsonPath('availability', 'reachable');
+
+    expect(SupportChat::text('reachable'))->not->toBe('');
+});

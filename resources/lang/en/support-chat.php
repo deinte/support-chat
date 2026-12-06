@@ -8,6 +8,7 @@ return [
     'greeting' => 'Hi! How can we help?',
     'online' => 'Online',
     'away' => 'Away',
+    'reachable' => 'Gets notified',
     'close' => 'Close chat',
     'dismiss' => 'Dismiss',
     'send' => 'Send',
