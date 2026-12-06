@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Deinte\SupportChat\Slack;
 
+use Deinte\SupportChat\Avatars\InitialsAvatar;
 use Deinte\SupportChat\Models\Conversation;
 use Deinte\SupportChat\Slack\Data\SlackIdentity;
 use Deinte\SupportChat\SupportChat;
@@ -75,10 +76,37 @@ final class ThreadFormatter
         $name = filled($conversation->name) ? (string) $conversation->name
             : (filled($conversation->email) ? (string) $conversation->email : SupportChat::text('slack_anonymous'));
 
+        $avatar = $this->visitorAvatar($conversation);
+
         return new SlackIdentity(
             username: SupportChat::text('slack_visitor_name', ['name' => $name]),
-            iconEmoji: (string) config('support-chat.slack.visitor_icon', ':bust_in_silhouette:'),
+            iconUrl: $avatar,
+            iconEmoji: $avatar === null ? (string) config('support-chat.slack.visitor_icon', ':bust_in_silhouette:') : null,
         );
+    }
+
+    /**
+     * An https URL of the visitor's initials picture, or null: anonymous, the
+     * pictures switched off, no GD, or a URL Slack could not fetch.
+     */
+    private function visitorAvatar(Conversation $conversation): ?string
+    {
+        if (! config('support-chat.slack.visitor_avatars', true) || ! InitialsAvatar::canRender()) {
+            return null;
+        }
+
+        $initials = InitialsAvatar::initials($conversation->name, $conversation->email);
+
+        if ($initials === null) {
+            return null;
+        }
+
+        $url = route('support-chat.avatar', [
+            'initials' => $initials,
+            'color' => InitialsAvatar::color((string) ($conversation->email ?: $conversation->name)),
+        ]);
+
+        return str_starts_with($url, 'https://') ? $url : null;
     }
 
     /**

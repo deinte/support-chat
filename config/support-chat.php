@@ -72,8 +72,11 @@ return [
         // come from users.info (image_72), like the names.
         'staff_avatars' => [],
         'staff_name_cache_seconds' => 86400,
-        // Visitor messages are posted under the visitor's name with this icon,
-        // so the thread shows who said what (needs chat:write.customize).
+        // Visitor messages are posted under the visitor's name, so the thread
+        // shows who said what (needs chat:write.customize). Their icon is a
+        // picture with their initials (from the name, else the email), served
+        // by this app over https; anonymous visitors get the emoji instead.
+        'visitor_avatars' => true,
         'visitor_icon' => ':bust_in_silhouette:',
         // Reactions on staff replies showing what reached the visitor: read in
         // the chat, or mailed because they had left (needs reactions:write).

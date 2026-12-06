@@ -48,7 +48,7 @@ it('registers its routes before any catch-all route of the host', function () {
         }
     }
 
-    expect($packageIndexes)->toHaveCount(10);
+    expect($packageIndexes)->toHaveCount(11);
 
     if ($catchAllIndexes !== []) {
         expect(max($packageIndexes))->toBeLessThan(min($catchAllIndexes));

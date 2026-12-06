@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Deinte\SupportChat\Http\Controllers\AssetController;
+use Deinte\SupportChat\Http\Controllers\AvatarController;
 use Deinte\SupportChat\Http\Controllers\BootController;
 use Deinte\SupportChat\Http\Controllers\ContinueController;
 use Deinte\SupportChat\Http\Controllers\ConversationController;
@@ -28,3 +29,8 @@ Route::middleware([...(array) config('support-chat.routes.middleware', ['web']),
 Route::middleware(EnsureSupportChatActive::class)
     ->get('assets/{file}', AssetController::class)
     ->name('asset');
+
+// Fetched by Slack for the visitor's icon; cached for a year as well.
+Route::middleware(EnsureSupportChatActive::class)
+    ->get('avatars/{initials}/{color}.png', AvatarController::class)
+    ->name('avatar');

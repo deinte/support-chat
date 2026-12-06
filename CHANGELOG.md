@@ -2,6 +2,14 @@
 
 All notable changes to `deinte/support-chat` are documented in this file.
 
+## 2.1.0 - 2026-12-06
+
+- Visitors get a profile picture with their initials in Slack instead of the emoji: from
+  their name, else their email, on a colour of their own. The app serves it at
+  `avatars/{initials}/{colour}.png` (only initials in the URL, cached for a year), drawn
+  with GD and the bundled Inter font (OFL). Anonymous visitors, apps without GD or an
+  http URL keep `slack.visitor_icon`; `slack.visitor_avatars` switches it off.
+
 ## 2.0.0 - 2026-12-06
 
 - The Slack thread shows who said what: visitor messages are posted under the visitor's

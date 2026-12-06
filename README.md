@@ -349,8 +349,10 @@ Only `chat:write` and the history scopes are required; every other scope adds so
 and the chat works the same without it (a notice is logged once a day):
 
 - `chat:write.customize`: visitor messages show in the thread under the visitor's name
-  (`Marie (visitor)`, or their email, else "Anonymous visitor") with
-  `slack.visitor_icon`, and replies sent from your own admin under that staff member's
+  (`Marie (visitor)`, or their email, else "Anonymous visitor") with a picture of their
+  initials (from the name, else the email; served by your app at
+  `/support-chat/avatars/{initials}/{colour}.png`, needs GD with FreeType and an https
+  URL; anonymous visitors get `slack.visitor_icon`), and replies sent from your own admin under that staff member's
   name and picture. Without it everything is posted as the bot.
 - `reactions:write`: staff replies get a reaction once they reach the visitor: 👀 when
   the visitor read them in the chat, 📧 when they went out by mail. Change or switch off
