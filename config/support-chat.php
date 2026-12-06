@@ -18,6 +18,26 @@ return [
     'enabled' => (bool) env('SUPPORT_CHAT_ENABLED', false),
 
     /*
+    | How the widget gets what depends on the visitor and the page (CSRF token,
+    | unread count, availability, teasers, position):
+    | - inline: in the markup. Simple, but the page must not be cached, and a
+    |   single-page app keeps the first page's teasers after navigating.
+    | - deferred: the markup is the same for everyone; the widget asks
+    |   `{prefix}/boot` on load and after every client-side navigation
+    |   (Inertia, popstate, or a `support-chat:navigate` event).
+    */
+    'boot' => env('SUPPORT_CHAT_BOOT', 'inline'),
+
+    /*
+    | Pages without the bubble: route-name patterns and path patterns, e.g.
+    | ['routes' => ['admin.*'], 'paths' => ['checkout/*']].
+    */
+    'hidden' => [
+        'routes' => [],
+        'paths' => [],
+    ],
+
+    /*
     | Queue for the Slack event job, the reply fallback mail and broadcasts.
     | null uses the application's default queue.
     */
@@ -48,6 +68,9 @@ return [
         // ['U0123ABCD' => 'Sam']. Others are asked from Slack's users.info
         // (needs the users:read bot scope) and cached this many seconds.
         'staff_names' => [],
+        // Profile pictures stored with each staff reply, by Slack user id; others
+        // come from users.info (image_72), like the names.
+        'staff_avatars' => [],
         'staff_name_cache_seconds' => 86400,
     ],
 
@@ -81,7 +104,9 @@ return [
     'fallback' => [
         // Grace period before an async reply is mailed.
         'delay_seconds' => (int) env('SUPPORT_CHAT_FALLBACK_DELAY', 60),
-        // A live reply still unread after this long is mailed too. null disables.
+        // Unread replies are mailed once the visitor is gone (no widget heartbeat
+        // within live.presence_seconds). While they stay on the site, a reply still
+        // unread after this long is mailed anyway. null: never while they stay.
         'live_unread_seconds' => 600,
         // Optional Reply-To address for the fallback mail (see inbound email);
         // {conversation} is replaced by the conversation's public id.
@@ -111,9 +136,12 @@ return [
     ],
 
     'broadcast' => [
-        // Needs a configured broadcaster and Laravel Echo on the page.
+        // Needs a configured broadcaster and Laravel Echo: either on the page as
+        // window.Echo, or a module script that sets it, loaded only once a visitor
+        // has a conversation (or pass `echo-script` to the widget component).
         'enabled' => (bool) env('SUPPORT_CHAT_BROADCAST', false),
         'channel_prefix' => 'support-chat.',
+        'script' => env('SUPPORT_CHAT_ECHO_SCRIPT'),
     ],
 
     'limits' => [

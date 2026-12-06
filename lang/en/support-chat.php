@@ -41,6 +41,8 @@ return [
     'slack_admin_link' => 'Open in admin',
     'slack_email' => 'The visitor left an email address: :email',
     'slack_closed' => 'Conversation closed. The visitor\'s next message starts a new thread.',
+    'slack_staff_reply' => ':name replied outside Slack:',
+    'slack_identified' => 'The visitor signed in:',
 
     // Fallback mail.
     'mail_subject' => 'New reply from :name',

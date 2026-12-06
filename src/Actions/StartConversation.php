@@ -36,6 +36,7 @@ final class StartConversation
         ?string $email = null,
         ?string $pageUrl = null,
         ?string $userAgent = null,
+        ?string $origin = null,
     ): Message {
         $conversation = new Conversation([
             'public_id' => (string) Str::ulid(),
@@ -50,6 +51,9 @@ final class StartConversation
                 'admin_url' => $context->adminUrl,
                 'user_agent' => UserAgent::family($userAgent),
                 'locale' => app()->getLocale(),
+                // Scheme and host the visitor wrote from, so the mailed continue link
+                // returns to that site when one app serves several domains.
+                'origin' => $origin,
             ], fn ($value) => $value !== null && $value !== []),
             'last_seen_at' => now(),
             'last_visitor_message_at' => now(),

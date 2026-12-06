@@ -70,7 +70,7 @@ final class MessageController
 
         try {
             if ($conversation === null) {
-                $message = $start->execute($context, $body, $email, $request->pageUrl(), $request->userAgent());
+                $message = $start->execute($context, $body, $email, $request->pageUrl(), $request->userAgent(), $request->getSchemeAndHttpHost());
             } else {
                 $message = $append->execute($conversation, $body);
 

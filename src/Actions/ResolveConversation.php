@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Deinte\SupportChat\Actions;
 
 use Deinte\SupportChat\Data\VisitorContext;
+use Deinte\SupportChat\Jobs\AnnounceIdentifiedVisitor;
 use Deinte\SupportChat\Models\Conversation;
 use Deinte\SupportChat\SupportChat;
 use Illuminate\Http\Request;
@@ -12,7 +13,8 @@ use Illuminate\Http\Request;
 /**
  * The visitor's current (non-closed) conversation: by user id for identified
  * visitors, else by the visitor cookie. An identified visitor without one
- * claims the anonymous conversation their cookie points to.
+ * claims the anonymous conversation their cookie points to, and staff hear
+ * about it in the thread.
  */
 final class ResolveConversation
 {
@@ -22,8 +24,11 @@ final class ResolveConversation
         $token = is_string($token) && $token !== '' ? $token : null;
 
         if (! $context->identified()) {
+            // A chat claimed by an account stays with it: signing out on a shared
+            // device must not leave that account's chat behind in the bubble.
             return $token === null ? null : Conversation::query()
                 ->where('visitor_token', $token)
+                ->whereNull('user_id')
                 ->notClosed()
                 ->first();
         }
@@ -44,12 +49,41 @@ final class ResolveConversation
             ->notClosed()
             ->first();
 
-        $anonymous?->update([
-            'user_id' => $context->userId,
-            'name' => $context->name ?? $anonymous->name,
-            'email' => $context->email ?? $anonymous->email,
-        ]);
+        if ($anonymous === null) {
+            return null;
+        }
 
-        return $anonymous;
+        $this->claim($anonymous, $context);
+
+        return $anonymous->refresh();
+    }
+
+    /**
+     * The visitor signed in after starting the chat: the conversation takes their
+     * account, name, email and the facts staff see about them, and the Slack
+     * thread is told who it was. Conditional on `user_id` still being empty, so
+     * two requests racing after the login announce it once.
+     */
+    private function claim(Conversation $conversation, VisitorContext $context): void
+    {
+        $existing = (array) $conversation->context;
+
+        $claimed = Conversation::query()
+            ->whereKey($conversation->getKey())
+            ->whereNull('user_id')
+            ->update([
+                'user_id' => $context->userId,
+                'name' => $context->name ?? $conversation->name,
+                'email' => $context->email ?? $conversation->email,
+                'context' => json_encode(array_filter([
+                    ...$existing,
+                    'facts' => [...(array) ($existing['facts'] ?? []), ...$context->facts],
+                    'admin_url' => $context->adminUrl ?? ($existing['admin_url'] ?? null),
+                ], fn ($value) => $value !== null && $value !== [])),
+            ]);
+
+        if ($claimed === 1) {
+            AnnounceIdentifiedVisitor::dispatch($conversation->id);
+        }
     }
 }

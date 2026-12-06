@@ -17,6 +17,11 @@ use Illuminate\View\Component;
 /**
  * `<x-support-chat::widget />`: the root element with the JSON bootstrap and the
  * deferred script. Renders nothing unless the feature is active.
+ *
+ * With `support-chat.boot` set to `deferred` the bootstrap holds only what is the
+ * same for every visitor (endpoints, copy, theme), so the markup is safe on
+ * response-cached pages and single-page apps; the widget fetches the rest from
+ * {@see \Deinte\SupportChat\Http\Controllers\BootController} per page.
  */
 final class Widget extends Component
 {
@@ -28,11 +33,31 @@ final class Widget extends Component
         'privacy_link', 'error_generic', 'retry', 'quick_replies_label', 'closed_notice',
     ];
 
+    /**
+     * @param  string|null  $echoScript  URL of a module script that sets `window.Echo`; the
+     *                                   widget loads it once there is a conversation to follow.
+     *                                   Falls back to `support-chat.broadcast.script`.
+     */
+    public function __construct(public readonly ?string $echoScript = null) {}
+
     public function shouldRender(): bool
     {
         return SupportChat::active()
             && SupportChat::assetHash('js') !== null
-            && SupportChat::assetHash('css') !== null;
+            && SupportChat::assetHash('css') !== null
+            // A deferred widget that starts on a hidden page is not mounted at all; one
+            // that navigates onto a hidden page is hidden by its boot answer.
+            && self::visibleOn(request());
+    }
+
+    /** False on pages listed under `support-chat.hidden` (route-name or path patterns). */
+    public static function visibleOn(Request $page): bool
+    {
+        $hidden = (array) config('support-chat.hidden', []);
+        $routes = (array) ($hidden['routes'] ?? []);
+        $paths = (array) ($hidden['paths'] ?? []);
+
+        return ($routes === [] && $paths === []) || ! PageMatcher::matches($page, $routes, $paths);
     }
 
     public function render(): View
@@ -50,30 +75,66 @@ final class Widget extends Component
     /** @return array<string, mixed> */
     public function payload(Request $request): array
     {
-        $context = app(ContextProvider::class)->resolve($request, $request->fullUrl());
+        if (SupportChat::deferred()) {
+            return [...$this->staticPayload(), 'deferred' => true];
+        }
+
+        $static = $this->staticPayload();
+        $visitor = $this->visitorPayload($request, $request);
+        $visitor['proactive'] = [...$static['proactive'], ...$visitor['proactive']];
+
+        return [...$static, ...$visitor];
+    }
+
+    /**
+     * What depends on the visitor and the page they are on. `$request` carries the
+     * visitor (session, cookies); `$page` is the page, which for a deferred boot
+     * is rebuilt from the URL the widget reports.
+     *
+     * @return array<string, mixed>
+     */
+    public function visitorPayload(Request $request, Request $page): array
+    {
+        $context = app(ContextProvider::class)->resolve($request, $page->fullUrl());
         $conversation = app(ResolveConversation::class)->execute($request, $context);
 
+        return [
+            'csrf' => csrf_token(),
+            'availability' => SupportChat::availability()->value,
+            'identified' => $context->identified(),
+            'has_conversation' => $conversation !== null,
+            'unread' => $conversation?->unreadCount() ?? 0,
+            'position' => $this->position($page),
+            'proactive' => ['triggers' => $this->triggers($page, $context)],
+            'open' => $page->query('support-chat') === 'open',
+            'visible' => self::visibleOn($page),
+        ];
+    }
+
+    /**
+     * The same for every visitor on every page.
+     *
+     * @return array<string, mixed>
+     */
+    private function staticPayload(): array
+    {
         $copy = array_intersect_key(SupportChat::copy(), array_flip(self::COPY_KEYS));
 
         return [
             'endpoints' => [
+                'boot' => route('support-chat.boot'),
                 'conversation' => route('support-chat.conversation'),
                 'messages' => route('support-chat.messages.store'),
                 'read' => route('support-chat.read'),
                 'email' => route('support-chat.email'),
                 'proactive' => route('support-chat.proactive'),
             ],
-            'csrf' => csrf_token(),
             'stylesheet' => SupportChat::assetUrl('css'),
             'agent' => [
                 'name' => (string) (config('support-chat.agent.name') ?? ''),
                 'role' => (string) (config('support-chat.agent.role') ?? ''),
                 'avatar' => (string) (config('support-chat.agent.avatar') ?? ''),
             ],
-            'availability' => SupportChat::availability()->value,
-            'identified' => $context->identified(),
-            'has_conversation' => $conversation !== null,
-            'unread' => $conversation?->unreadCount() ?? 0,
             'copy' => (object) $copy,
             'quick_replies' => array_values(array_filter((array) config('support-chat.quick_replies', []), is_string(...))),
             'privacy_url' => (string) (config('support-chat.privacy_url') ?? ''),
@@ -83,19 +144,18 @@ final class Widget extends Component
                 'poll_seconds' => (int) config('support-chat.timing.poll_seconds', 4),
                 'poll_idle_seconds' => (int) config('support-chat.timing.poll_idle_seconds', 20),
                 'poll_max_seconds' => (int) config('support-chat.timing.poll_max_seconds', 60),
+                'presence_seconds' => (int) config('support-chat.live.presence_seconds', 45),
             ],
             'broadcast' => [
                 'enabled' => (bool) config('support-chat.broadcast.enabled'),
                 'channel_prefix' => (string) config('support-chat.broadcast.channel_prefix', 'support-chat.'),
+                'script' => (string) ($this->echoScript ?: config('support-chat.broadcast.script') ?: ''),
             ],
-            'position' => $this->position($request),
             'proactive' => [
                 'session_max' => (int) config('support-chat.proactive.session_max', 1),
                 'cooldown_hours' => (int) config('support-chat.proactive.cooldown_hours', 24),
                 'dismiss_days' => (int) config('support-chat.proactive.dismiss_days', 30),
-                'triggers' => $this->triggers($request, $context),
             ],
-            'open' => $request->query('support-chat') === 'open',
         ];
     }
 

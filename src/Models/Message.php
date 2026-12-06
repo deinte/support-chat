@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $slack_ts
  * @property string|null $slack_user_id Slack user who wrote a staff reply
  * @property string|null $author_name that user's name when the reply arrived
+ * @property string|null $author_avatar that user's profile picture URL when the reply arrived
  * @property CarbonInterface|null $notified_at
  * @property CarbonInterface $created_at
  * @property CarbonInterface $updated_at

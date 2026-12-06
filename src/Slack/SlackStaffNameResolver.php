@@ -11,9 +11,10 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Names from `slack.staff_names` first, then Slack's users.info (needs the
- * users:read bot scope): the profile's first name, else the real name.
- * Answers are cached; when Slack refuses or is unreachable there is no name.
+ * Names from `slack.staff_names` and pictures from `slack.staff_avatars` first,
+ * then Slack's users.info (needs the users:read bot scope): the profile's
+ * first name, else the real name, and its 72px profile picture. Answers are
+ * cached; when Slack refuses or is unreachable there is no name or picture.
  */
 final class SlackStaffNameResolver implements StaffNameResolver
 {
@@ -24,39 +25,58 @@ final class SlackStaffNameResolver implements StaffNameResolver
 
     public function name(string $slackUserId): ?string
     {
-        $configured = config("support-chat.slack.staff_names.{$slackUserId}");
+        return $this->pick(config("support-chat.slack.staff_names.{$slackUserId}"))
+            ?? $this->profile($slackUserId)['name'];
+    }
 
-        if (is_string($configured) && trim($configured) !== '') {
-            return trim($configured);
-        }
+    public function avatar(string $slackUserId): ?string
+    {
+        return $this->pick(config("support-chat.slack.staff_avatars.{$slackUserId}"))
+            ?? $this->profile($slackUserId)['avatar'];
+    }
 
-        $key = 'support-chat:staff-name:'.$slackUserId;
+    /** @return array{name: string|null, avatar: string|null} */
+    private function profile(string $slackUserId): array
+    {
+        $key = 'support-chat:staff-profile:'.$slackUserId;
         $cached = Cache::get($key);
 
-        if (is_string($cached)) {
-            return $cached === '' ? null : $cached;
+        if (is_array($cached)) {
+            return ['name' => $this->pick($cached['name'] ?? null), 'avatar' => $this->pick($cached['avatar'] ?? null)];
         }
 
         try {
             $user = $this->slack->userInfo($slackUserId);
         } catch (SlackException $exception) {
             Log::warning('Support chat: Slack user lookup failed', ['error' => $exception->error, 'user' => $slackUserId]);
-            Cache::put($key, '', self::FAILURE_CACHE_SECONDS);
+            Cache::put($key, ['name' => null, 'avatar' => null], self::FAILURE_CACHE_SECONDS);
 
-            return null;
+            return ['name' => null, 'avatar' => null];
         }
 
-        $name = $this->pick($user['profile']['first_name'] ?? null)
-            ?? $this->pick($user['profile']['real_name'] ?? null)
-            ?? $this->pick($user['real_name'] ?? null);
+        $profile = [
+            'name' => $this->pick($user['profile']['first_name'] ?? null)
+                ?? $this->pick($user['profile']['real_name'] ?? null)
+                ?? $this->pick($user['real_name'] ?? null),
+            'avatar' => $this->url($user['profile']['image_72'] ?? null)
+                ?? $this->url($user['profile']['image_48'] ?? null),
+        ];
 
-        Cache::put($key, $name ?? '', max(1, (int) config('support-chat.slack.staff_name_cache_seconds', 86400)));
+        Cache::put($key, $profile, max(1, (int) config('support-chat.slack.staff_name_cache_seconds', 86400)));
 
-        return $name;
+        return $profile;
     }
 
     private function pick(mixed $value): ?string
     {
         return is_string($value) && trim($value) !== '' ? trim($value) : null;
+    }
+
+    /** Only https URLs reach the widget: the picture is rendered on the visitor's page. */
+    private function url(mixed $value): ?string
+    {
+        $value = $this->pick($value);
+
+        return $value !== null && str_starts_with($value, 'https://') ? $value : null;
     }
 }

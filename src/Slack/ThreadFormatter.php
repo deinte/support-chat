@@ -63,6 +63,56 @@ final class ThreadFormatter
         ];
     }
 
+    /**
+     * A staff reply written outside Slack, posted by the bot: who wrote it,
+     * then the text as plain text.
+     *
+     * @return array{text: string, blocks: array<int, array<string, mixed>>}
+     */
+    public function staffReply(string $authorName, string $body): array
+    {
+        $label = SupportChat::text('slack_staff_reply', ['name' => $authorName]);
+
+        return [
+            'text' => Mrkdwn::escape($label).' '.Mrkdwn::escape($body),
+            'blocks' => [
+                ['type' => 'context', 'elements' => [['type' => 'plain_text', 'text' => $label, 'emoji' => true]]],
+                $this->messageBlock($body),
+            ],
+        ];
+    }
+
+    /**
+     * The visitor signed in after starting the chat: who they turned out to be,
+     * with the facts and admin link staff would have seen in a starter.
+     *
+     * @return array{text: string, blocks: array<int, array<string, mixed>>}
+     */
+    public function identified(Conversation $conversation): array
+    {
+        $who = $this->who($conversation);
+        $context = (array) $conversation->context;
+        $headline = Mrkdwn::escape(SupportChat::text('slack_identified')).' '.$who;
+
+        $details = [];
+
+        foreach ((array) ($context['facts'] ?? []) as $label => $value) {
+            $details[] = '*'.Mrkdwn::escape((string) $label).':* '.Mrkdwn::escape((string) $value);
+        }
+
+        if (filled($context['admin_url'] ?? null)) {
+            $details[] = '<'.Mrkdwn::escape((string) $context['admin_url']).'|'.Mrkdwn::escape(SupportChat::text('slack_admin_link')).'>';
+        }
+
+        $blocks = [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => $headline]]];
+
+        if ($details !== []) {
+            $blocks[] = ['type' => 'context', 'elements' => [['type' => 'mrkdwn', 'text' => implode("\n", $details)]]];
+        }
+
+        return ['text' => strip_tags($headline), 'blocks' => $blocks];
+    }
+
     /** @return array{text: string, blocks: array<int, array<string, mixed>>} */
     public function notice(string $text): array
     {

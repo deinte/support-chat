@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Deinte\SupportChat\Http\Controllers\AssetController;
+use Deinte\SupportChat\Http\Controllers\BootController;
 use Deinte\SupportChat\Http\Controllers\ContinueController;
 use Deinte\SupportChat\Http\Controllers\ConversationController;
 use Deinte\SupportChat\Http\Controllers\EmailController;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware([...(array) config('support-chat.routes.middleware', ['web']), EnsureSupportChatActive::class])
     ->group(function (): void {
+        Route::get('boot', BootController::class)->name('boot');
         Route::get('conversation', ConversationController::class)->name('conversation');
         Route::post('messages', MessageController::class)->name('messages.store');
         Route::post('read', ReadController::class)->name('read');

@@ -9,6 +9,11 @@
  *
  * The script may be evaluated more than once (Livewire `wire:navigate` re-runs body
  * scripts). Only the first evaluation initialises; later ones just re-mount.
+ *
+ * With `deferred: true` the bootstrap carries nothing about the visitor or the page, so
+ * the markup can sit on response-cached and edge-cached pages. The widget then asks
+ * `endpoints.boot` for that part, and again after every client-side navigation
+ * (Inertia's `inertia:navigate`, `popstate`, or a `support-chat:navigate` event).
  */
 (() => {
     'use strict';
@@ -65,6 +70,9 @@
 
     const S = {
         cfg: null,
+        raw: null, // the bootstrap as parsed, merged with each boot answer
+        bootedUrl: '',
+        bootSeq: 0,
         root: null,
         el: null,
         conversation: null,
@@ -88,6 +96,7 @@
         pollInterval: 0,
         inflight: null,
         echo: null,
+        echoScript: null,
         sheet: null,
         nodes: new Map(),
         bottomPx: '',
@@ -170,8 +179,13 @@
                 fast: Math.max(1, number(timing.poll_seconds, 4)),
                 idle: Math.max(1, number(timing.poll_idle_seconds, 20)),
                 max: Math.max(1, number(timing.poll_max_seconds, 60)),
+                presence: Math.max(1, number(timing.presence_seconds, 45)),
             },
-            broadcast: { enabled: broadcast.enabled === true, prefix: text(broadcast.channel_prefix) },
+            broadcast: {
+                enabled: broadcast.enabled === true,
+                prefix: text(broadcast.channel_prefix),
+                script: text(broadcast.script),
+            },
             position: {
                 side: number(position.side, 20),
                 bottom: number(position.bottom, 20),
@@ -187,6 +201,8 @@
                 ),
             },
             open: c.open === true,
+            deferred: c.deferred === true,
+            visible: c.visible !== false,
         };
     }
 
@@ -486,10 +502,12 @@
         if (!S.el || !hasConversation() || document.hidden) return;
 
         const t = S.cfg.timing;
-        // Echo delivers the nudges; the poll is only a safety net.
-        const cap = S.echo ? t.max : S.open && awaitingSince() !== null && !replyOverdue() ? t.fast : S.open ? t.idle : t.max;
+        // Echo delivers the nudges; the poll is then a safety net and a heartbeat that
+        // keeps the visitor "present" (within presence_seconds), so replies stay live.
+        const heartbeat = Math.max(t.fast, Math.min(t.max, t.presence - 15));
+        const cap = S.echo ? heartbeat : S.open && awaitingSince() !== null && !replyOverdue() ? t.fast : S.open ? t.idle : t.max;
         if (reset || !S.pollInterval) S.pollInterval = t.fast;
-        const delay = S.echo ? t.max : Math.min(S.pollInterval, cap);
+        const delay = S.echo ? heartbeat : Math.min(S.pollInterval, cap);
 
         S.pollTimer = window.setTimeout(async () => {
             const changed = await refresh();
@@ -498,7 +516,25 @@
         }, delay * 1000);
     }
 
+    /**
+     * The host's Echo bundle is only fetched once there is a conversation to listen
+     * to, so pages where nobody chats never open a websocket.
+     */
+    function loadEcho() {
+        if (S.echoScript || !S.cfg || !S.cfg.broadcast.enabled || !S.cfg.broadcast.script) return;
+        const script = document.createElement('script');
+        script.type = 'module';
+        script.src = S.cfg.broadcast.script;
+        script.addEventListener('load', () => syncEcho());
+        script.addEventListener('error', () => {
+            S.echoScript = null;
+        });
+        S.echoScript = script;
+        document.head.appendChild(script);
+    }
+
     function syncEcho() {
+        if (!window.Echo && S.conversation) loadEcho();
         const echo = window.Echo;
         const wanted =
             S.cfg && S.cfg.broadcast.enabled && echo && typeof echo.channel === 'function' && S.conversation
@@ -519,6 +555,7 @@
                 refresh().then((changed) => schedulePoll(changed));
             });
             S.echo = wanted;
+            schedulePoll(false);
         } catch {
             S.echo = null;
         }
@@ -758,8 +795,9 @@
 
     /* ------------------------------------------------------------------ DOM */
 
-    function face(withBadge) {
-        const agent = S.cfg.agent;
+    // `person` (a staff message's author) replaces the configured agent when given.
+    function face(withBadge, person) {
+        const agent = person || S.cfg.agent;
         const avatar = h('span', { class: 'sc-avatar' });
         const fallback = () => {
             const letters = initials(agent.name);
@@ -1025,14 +1063,8 @@
         renderMessages();
         renderNotice();
 
-        // A quick reply the visitor already sent in this conversation is not offered again.
-        const asked = new Set(S.messages.filter((message) => message.author === 'visitor').map((message) => message.body));
-        let offered = 0;
-        for (const chip of el.quick.children) {
-            chip.hidden = asked.has(chip.dataset.reply);
-            if (!chip.hidden) offered++;
-        }
-        el.quick.hidden = offered === 0 || S.sending || awaitingSince() !== null;
+        // Quick replies start a conversation; once there is one, the visitor just types.
+        el.quick.hidden = el.quick.children.length === 0 || S.sending || S.messages.length > 0 || hasConversation();
         el.send.disabled = S.sending;
 
         el.alert.hidden = !S.error;
@@ -1076,7 +1108,7 @@
                 S.nodes.set(key, node);
             }
             const next = items[index + 1];
-            node.classList.toggle('sc-msg--end', !next || next.author !== message.author);
+            node.classList.toggle('sc-msg--end', !next || next.author !== message.author || text(next.author_name) !== text(message.author_name));
             node.classList.toggle('sc-msg--pending', message.pending === true);
             const expected = previous ? previous.nextSibling : el.list.firstChild;
             if (expected !== node) el.list.insertBefore(node, expected);
@@ -1094,17 +1126,22 @@
         const author = ['visitor', 'staff', 'system'].includes(message.author) ? message.author : 'system';
         const body = h('div', { class: 'sc-msg-body' });
         appendLinkified(body, message.body);
-        const who = author === 'visitor' ? copy('you') : author === 'staff' ? S.cfg.agent.name : '';
+        // A staff reply shows the person who wrote it (name and picture) when known.
+        const person = author === 'staff' && (text(message.author_name) || text(message.author_avatar))
+            ? { name: text(message.author_name) || S.cfg.agent.name, avatar: text(message.author_avatar) }
+            : null;
+        const who = author === 'visitor' ? copy('you') : author === 'staff' ? (person ? person.name : S.cfg.agent.name) : '';
+        const time = message.created_at ? formatTime(message.created_at) : '';
         return h(
             'li',
             { class: 'sc-msg sc-msg--' + author },
-            author === 'staff' ? h('span', { class: 'sc-msg-avatar' }, face(false)) : null,
+            author === 'staff' ? h('span', { class: 'sc-msg-avatar' }, face(false, person)) : null,
             h(
                 'div',
                 { class: 'sc-msg-main' },
                 who ? h('span', { class: 'sc-sr', text: who + ': ' }) : null,
                 body,
-                h('span', { class: 'sc-time', text: message.created_at ? formatTime(message.created_at) : '' }),
+                h('span', { class: 'sc-time', 'aria-hidden': person ? 'true' : null, text: person && time ? person.name + ' · ' + time : time }),
             ),
         );
     }
@@ -1159,6 +1196,70 @@
         }
     }
 
+    // Visitor and page state, from the inline bootstrap or from a boot answer.
+    function applyVisitor(firstMount) {
+        S.availability = S.cfg.availability;
+        if (firstMount) S.unread = S.cfg.unread;
+        if (S.cfg.open) {
+            S.open = true;
+            session.set('open', '1');
+            stripOpenParam();
+        }
+        S.root.hidden = !S.cfg.visible;
+        if (!S.cfg.visible) {
+            S.teaser = null;
+            if (S.open) {
+                S.open = false;
+                session.del('open');
+            }
+        }
+
+        // Trigger clocks start when the visitor first reaches a matching page in this tab.
+        activity.lastInput = Date.now();
+        for (const trigger of S.cfg.proactive.triggers) {
+            if (!session.get('p:first:' + trigger.key)) session.set('p:first:' + trigger.key, Date.now());
+        }
+        if (S.teaser && !S.cfg.proactive.triggers.some((trigger) => trigger.key === S.teaser.key)) S.teaser = null;
+        // A teaser's greeting belongs to its page until a conversation starts from it.
+        if (S.greeting && !S.cfg.hasConversation && !S.conversation && !S.cfg.proactive.triggers.some((trigger) => trigger.message === S.greeting)) {
+            S.greeting = null;
+            session.del('greeting');
+        }
+    }
+
+    function afterVisitor() {
+        if (S.cfg.hasConversation || S.conversation) refresh().then(() => schedulePoll(true));
+        syncEcho();
+    }
+
+    // Deferred bootstrap: fetch what the markup leaves out, for the page the visitor is on.
+    async function bootPage(firstMount) {
+        const endpoint = S.cfg && S.cfg.endpoints.boot;
+        if (!endpoint) return;
+        const href = window.location.href;
+        const seq = ++S.bootSeq;
+        S.bootedUrl = href;
+
+        const response = await request('GET', endpoint + (endpoint.includes('?') ? '&' : '?') + 'url=' + encodeURIComponent(href));
+        if (seq !== S.bootSeq || !S.cfg || !S.root || !response.ok || !isObject(response.data)) return;
+
+        const data = response.data;
+        const proactive = { ...(isObject(S.raw.proactive) ? S.raw.proactive : {}), ...(isObject(data.proactive) ? data.proactive : {}) };
+        S.cfg = normalize({ ...S.raw, ...data, proactive, deferred: true });
+        applyVisitor(firstMount);
+        render();
+        place();
+        afterVisitor();
+    }
+
+    function navigated() {
+        if (!S.cfg || !S.cfg.deferred || !S.root) return;
+        // Inertia fires navigate on the first page too; only a new URL needs a new boot.
+        window.setTimeout(() => {
+            if (S.cfg && S.cfg.deferred && window.location.href !== S.bootedUrl) bootPage(false);
+        }, 0);
+    }
+
     function mount() {
         const root = document.querySelector(ROOT_SELECTOR);
         if (root && root === S.root) return;
@@ -1177,41 +1278,28 @@
 
         const firstMount = S.cfg === null;
         detach();
+        S.raw = isObject(raw) ? raw : {};
         S.cfg = normalize(raw);
         S.root = root;
-        S.availability = S.cfg.availability;
         S.fetched = false;
-        if (firstMount) {
-            S.unread = S.cfg.unread;
-            S.open = session.get('open') === '1';
-        }
-        if (S.cfg.open) {
-            S.open = true;
-            session.set('open', '1');
-            stripOpenParam();
+        if (firstMount) S.open = session.get('open') === '1';
+
+        if (S.cfg.deferred) {
+            // Hidden until the boot answer says whether this page shows the bubble.
+            root.hidden = true;
+            build(!firstMount || S.open);
+            bootPage(firstMount);
+            return;
         }
 
-        // Trigger clocks start when the visitor first reaches a matching page in this tab.
-        activity.lastInput = Date.now();
-        for (const trigger of S.cfg.proactive.triggers) {
-            if (!session.get('p:first:' + trigger.key)) session.set('p:first:' + trigger.key, Date.now());
-        }
-        if (S.teaser && !S.cfg.proactive.triggers.some((trigger) => trigger.key === S.teaser.key)) S.teaser = null;
-        // A teaser's greeting belongs to its page until a conversation starts from it.
-        if (S.greeting && !S.cfg.hasConversation && !S.conversation && !S.cfg.proactive.triggers.some((trigger) => trigger.message === S.greeting)) {
-            S.greeting = null;
-            session.del('greeting');
-        }
-
+        applyVisitor(firstMount);
         build(!firstMount || S.open);
-
-        if (S.cfg.hasConversation || S.conversation) refresh().then(() => schedulePoll(true));
-        syncEcho();
+        afterVisitor();
     }
 
     function tick() {
         if (!S.root || !S.root.isConnected) mount();
-        if (!S.el) return;
+        if (!S.el || S.root.hidden) return;
         if (S.cfg.position.avoid.length) place();
         if (S.open && awaitingSince() !== null) renderNotice();
         proactiveTick();
@@ -1284,6 +1372,9 @@
         }
 
         document.addEventListener('livewire:navigated', mount);
+        document.addEventListener('inertia:navigate', navigated);
+        document.addEventListener('support-chat:navigate', navigated);
+        window.addEventListener('popstate', navigated);
         window.addEventListener('pageshow', (event) => {
             if (event.persisted && hasConversation()) refresh();
         });

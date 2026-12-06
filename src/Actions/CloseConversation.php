@@ -6,7 +6,6 @@ namespace Deinte\SupportChat\Actions;
 
 use Deinte\SupportChat\Contracts\SlackClient;
 use Deinte\SupportChat\Enums\ConversationStatus;
-use Deinte\SupportChat\Events\ConversationUpdated;
 use Deinte\SupportChat\Exceptions\SlackException;
 use Deinte\SupportChat\Models\Conversation;
 use Deinte\SupportChat\Slack\ThreadFormatter;
@@ -29,9 +28,7 @@ final class CloseConversation
 
         $conversation->update(['status' => ConversationStatus::Closed, 'closed_at' => now()]);
 
-        if (config('support-chat.broadcast.enabled')) {
-            broadcast(new ConversationUpdated($conversation->public_id));
-        }
+        SupportChat::nudge($conversation->public_id);
 
         if (! $confirmInSlack || $conversation->slack_thread_ts === null) {
             return;

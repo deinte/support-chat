@@ -6,6 +6,9 @@ namespace Deinte\SupportChat;
 
 use Deinte\SupportChat\Contracts\Availability;
 use Deinte\SupportChat\Enums\AvailabilityStatus;
+use Deinte\SupportChat\Events\ConversationUpdated;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /** Feature state, copy and asset URLs. */
 final class SupportChat
@@ -31,6 +34,12 @@ final class SupportChat
     public static function active(): bool
     {
         return self::enabled() && self::configured();
+    }
+
+    /** The markup carries nothing visitor-specific; the widget boots per page. */
+    public static function deferred(): bool
+    {
+        return config('support-chat.boot') === 'deferred';
     }
 
     /**
@@ -112,6 +121,27 @@ final class SupportChat
         $target = (string) config('support-chat.continue.redirect_to', '/');
 
         return url($target.(str_contains($target, '?') ? '&' : '?').'support-chat=open');
+    }
+
+    /**
+     * Tells the visitor's open widget to fetch now, when broadcasting is on. Best
+     * effort: a websocket server that is down must never lose a reply, the
+     * widget's poll picks it up instead.
+     */
+    public static function nudge(string $conversationPublicId): void
+    {
+        if (! config('support-chat.broadcast.enabled')) {
+            return;
+        }
+
+        try {
+            broadcast(new ConversationUpdated($conversationPublicId));
+        } catch (Throwable $exception) {
+            Log::warning('Support chat: could not broadcast the conversation update', [
+                'error' => $exception->getMessage(),
+                'conversation' => $conversationPublicId,
+            ]);
+        }
     }
 
     public static function queue(): ?string

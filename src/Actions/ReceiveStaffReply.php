@@ -9,24 +9,31 @@ use Deinte\SupportChat\Contracts\StaffNameResolver;
 use Deinte\SupportChat\Enums\ConversationStatus;
 use Deinte\SupportChat\Enums\MessageAuthor;
 use Deinte\SupportChat\Enums\ReplyMode;
-use Deinte\SupportChat\Events\ConversationUpdated;
 use Deinte\SupportChat\Jobs\SendReplyFallback;
 use Deinte\SupportChat\Models\Conversation;
 use Deinte\SupportChat\Models\Message;
+use Deinte\SupportChat\SupportChat;
 use Illuminate\Database\UniqueConstraintViolationException;
 
 /**
- * Stores a staff reply from Slack with who wrote it, nudges the widget and
- * queues the email fallback. A Slack retry (same `ts`) returns null and
- * changes nothing.
+ * Stores a staff reply with who wrote it, nudges the widget and queues the
+ * email fallback. A reply from Slack names its author through the Slack user;
+ * a reply written in the host app ({@see SendStaffReply}) passes the name and
+ * picture itself. A Slack retry (same `ts`) returns null and changes nothing.
  */
 final class ReceiveStaffReply
 {
     public function __construct(private readonly StaffNameResolver $names) {}
 
-    public function execute(Conversation $conversation, string $body, string $slackTs, ?string $slackUserId = null): ?Message
-    {
-        if ($conversation->messages()->where('slack_ts', $slackTs)->exists()) {
+    public function execute(
+        Conversation $conversation,
+        string $body,
+        ?string $slackTs,
+        ?string $slackUserId = null,
+        ?string $authorName = null,
+        ?string $authorAvatar = null,
+    ): ?Message {
+        if ($slackTs !== null && $conversation->messages()->where('slack_ts', $slackTs)->exists()) {
             return null;
         }
 
@@ -36,8 +43,9 @@ final class ReceiveStaffReply
                 'body' => $body,
                 'slack_ts' => $slackTs,
                 'slack_user_id' => $slackUserId,
-                // A snapshot: the transcript keeps the name the person had when replying.
-                'author_name' => $slackUserId !== null ? $this->names->name($slackUserId) : null,
+                // Snapshots: the transcript keeps the name and picture the person had when replying.
+                'author_name' => $authorName ?? ($slackUserId !== null ? $this->names->name($slackUserId) : null),
+                'author_avatar' => $authorAvatar ?? ($slackUserId !== null ? $this->names->avatar($slackUserId) : null),
             ]);
         } catch (UniqueConstraintViolationException) {
             return null;
@@ -51,17 +59,15 @@ final class ReceiveStaffReply
             'last_staff_message_at' => now(),
         ]);
 
-        if (config('support-chat.broadcast.enabled')) {
-            broadcast(new ConversationUpdated($conversation->public_id));
-        }
+        SupportChat::nudge($conversation->public_id);
 
+        // A live reply is checked once the visitor would have missed a heartbeat; the
+        // job mails it when they are gone and checks again while they are around.
         $delay = $mode === ReplyMode::Live
-            ? config('support-chat.fallback.live_unread_seconds', 600)
-            : config('support-chat.fallback.delay_seconds', 60);
+            ? SendReplyFallback::presenceSeconds()
+            : (int) config('support-chat.fallback.delay_seconds', 60);
 
-        if ($delay !== null) {
-            SendReplyFallback::dispatch($conversation->id)->delay(max(0, (int) $delay));
-        }
+        SendReplyFallback::dispatch($conversation->id)->delay(max(0, $delay));
 
         return $message;
     }

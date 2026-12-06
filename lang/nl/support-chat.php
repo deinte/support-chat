@@ -41,6 +41,8 @@ return [
     'slack_admin_link' => 'Openen in beheer',
     'slack_email' => 'De bezoeker liet een e-mailadres achter: :email',
     'slack_closed' => 'Gesprek afgesloten. Het volgende bericht van de bezoeker start een nieuwe thread.',
+    'slack_staff_reply' => ':name antwoordde buiten Slack:',
+    'slack_identified' => 'De bezoeker logde in:',
 
     // Opvolgmail.
     'mail_subject' => 'Nieuw antwoord van :name',

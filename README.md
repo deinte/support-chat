@@ -71,6 +71,8 @@ If your app adds CSRF exceptions by path, nothing is needed for them.
 | Key | Env | Default | Meaning |
 | --- | --- | --- | --- |
 | `enabled` | `SUPPORT_CHAT_ENABLED` | `false` | Master switch |
+| `boot` | `SUPPORT_CHAT_BOOT` | `inline` | `deferred` keeps the markup free of visitor data (safe on cached pages) and boots per page through `GET {prefix}/boot` |
+| `hidden.routes` / `hidden.paths` | | `[]` | Pages without the bubble |
 | `queue` | `SUPPORT_CHAT_QUEUE` | `null` (app default) | Queue for the Slack event job, the fallback mail and broadcasts |
 | `routes.prefix` | `SUPPORT_CHAT_PREFIX` | `support-chat` | URL prefix of every package route |
 | `routes.domain` | `SUPPORT_CHAT_DOMAIN` | `null` | Restrict the routes to one host |
@@ -83,6 +85,7 @@ If your app adds CSRF exceptions by path, nothing is needed for them.
 | `slack.close_command` | | `!close` | A thread reply that is exactly this closes the conversation |
 | `slack.bot_user_id` | `SLACK_SUPPORT_BOT_USER_ID` | `null` | The bot's user id; optional, it is also read from every event |
 | `slack.staff_names` | | `[]` | Slack user id => name stored with that person's replies; others are looked up with `users.info` |
+| `slack.staff_avatars` | | `[]` | Slack user id => picture URL stored with that person's replies; others come from `users.info` (`image_72`) |
 | `slack.staff_name_cache_seconds` | | `86400` | Cache of a `users.info` name lookup |
 | `contracts.*` | | see below | Implementations of the contracts |
 | `live.reply_window_seconds` | `SUPPORT_CHAT_REPLY_WINDOW` | `300` | Reply window for live chat |
@@ -176,6 +179,13 @@ final class AppContextProvider implements ContextProvider
 ],
 ```
 
+**Signing in mid-chat.** A visitor who starts a chat anonymously and then signs in keeps
+that chat. The first widget request with their session (usually the boot of the next
+page) moves the conversation to the account: name, email and the provider's facts and
+`adminUrl` are merged into it, and `AnnounceIdentifiedVisitor` posts who it was into the
+Slack thread (queued, once). After they sign out, the cookie no longer opens the chat
+of the account, so nothing is left behind on a shared device.
+
 ### Reply notifier
 
 `notify(Conversation $conversation, Collection $messages, string $continueUrl)` receives
@@ -199,6 +209,30 @@ $slack->assertThreadStarted();
 $slack->failWith('channel_not_found'); // the next call throws a SlackException
 $slack->users['U0123'] = ['profile' => ['first_name' => 'Sam']]; // what users.info answers
 ```
+
+## Cached pages and single-page apps
+
+With `boot => 'deferred'` the widget markup is the same for every visitor: no CSRF token,
+unread count, availability or teasers. The widget starts hidden and asks
+`GET {prefix}/boot?url=<page>` for that part, which also says whether the page shows the
+bubble (`hidden`). It asks again after every client-side navigation: Inertia's
+`inertia:navigate`, `popstate`, or a `support-chat:navigate` event the host dispatches.
+Route-name patterns of teasers, positions and `hidden` are matched against the reported
+URL. The boot answer is `Cache-Control: no-store`.
+
+## Staff replies from outside Slack
+
+`Actions\SendStaffReply::execute($conversation, $body, $authorName, $authorAvatar)` lets
+the host answer from its own admin or an agent tool. The reply is posted into the Slack
+thread by the bot (labelled with the author's name) and then delivered exactly like a
+Slack reply. When Slack is down the visitor still gets it; the message then has no
+`slack_ts`.
+
+Every staff message carries `author_name` and `author_avatar` in the widget API; the
+widget shows that person's name and picture instead of the configured agent.
+
+The mailed continue link is signed for the host the conversation started on
+(`context.origin`), so apps serving several domains send visitors back to their own site.
 
 ## Proactive triggers
 
@@ -312,16 +346,21 @@ When a staff reply arrives:
 2. The reply is **live** when it arrives within `live.reply_window_seconds` (300) of the
    visitor's last message **and** the visitor's widget polled within
    `live.presence_seconds` (45). Both bounds are inclusive. Otherwise it is **async**.
-3. A fallback job is queued: after `fallback.delay_seconds` (60) for async replies, after
-   `fallback.live_unread_seconds` (600) for live ones.
+3. `SendReplyFallback` is queued: after `fallback.delay_seconds` (60) for async replies,
+   after `live.presence_seconds` for live ones. One pending job per conversation.
 4. The job mails every staff message newer than the visitor's last read and not mailed
-   before, in one mail with a signed continue link. It sends nothing when the visitor
-   read them in the widget, or when the conversation has no email address.
+   before, in one mail with a signed continue link, **as soon as the visitor is gone**
+   (no widget heartbeat within `live.presence_seconds`). While they are still on the
+   site it checks again every `live.presence_seconds`, and mails anyway once the oldest
+   unread reply is older than `fallback.live_unread_seconds` (600; null: never while
+   they stay). It sends nothing when they read the replies in the widget, or when the
+   conversation has no email address.
 
-These delays need a queue driver that honours them; with `sync` the job runs at once.
+These delays need a queue driver that honours them; with `sync` the job runs at once
+and does not check again.
 
-So a live reply the visitor reads never produces mail, an async reply is mailed after a
-short grace period, and several quick replies become one mail. Anonymous visitors can
+So a reply the visitor reads never produces mail, a reply to a visitor who left is
+mailed within a minute, and several quick replies become one mail. Anonymous visitors can
 leave an address in the widget; identified visitors use the email from the context
 provider. An address left after the first message is posted into the Slack thread, so
 staff see it too.
@@ -330,14 +369,20 @@ staff see it too.
 
 Polling is enough. For instant delivery:
 
-1. Configure a broadcaster (Reverb, Pusher, Ably) and load Laravel Echo on the page as
-   `window.Echo`.
+1. Configure a broadcaster (Reverb, Pusher, Ably) and provide Laravel Echo, either on the
+   page as `window.Echo` or as a module script that sets it. Pass that script's URL as
+   `<x-support-chat::widget :echo-script="..." />` (or `broadcast.script`): the widget
+   loads it only once the visitor has a conversation, so pages where nobody chats never
+   open a websocket.
 2. Set `SUPPORT_CHAT_BROADCAST=true`.
 
-The package then broadcasts `Events\ConversationUpdated` as `conversation.updated` on the
-public channel `support-chat.{public_id}` with an empty payload. It is only a nudge: the
-widget fetches through its normal cookie-protected endpoint, so the channel leaks nothing.
-The widget keeps a slow poll as a safety net.
+The package then broadcasts `Events\ConversationUpdated` (`ShouldBroadcastNow`, no extra
+queue hop) as `conversation.updated` on the public channel `support-chat.{public_id}`
+with an empty payload. It is only a nudge: the widget fetches through its normal
+cookie-protected endpoint, so the channel leaks nothing and needs no auth route. A
+broadcaster that is down is logged and ignored; the reply is never lost. With Echo
+connected the widget keeps a heartbeat poll just inside `live.presence_seconds`, so the
+visitor stays "present" and the email fallback knows when they leave.
 
 ## Inbound email replies (not built in)
 
