@@ -27,7 +27,7 @@ support-chat/
   docs/architecture.md             this file
   config/support-chat.php
   database/migrations/
-  lang/{en,nl}/support-chat.php    neutral strings: widget copy keys, API errors, Slack labels, fallback mail, expired page
+  resources/lang/{en,nl}/support-chat.php  neutral strings: widget copy keys, API errors, Slack labels, fallback mail, expired page
   resources/views/                 widget.blade.php, continue-expired.blade.php, mail/reply.blade.php
   resources/js/widget.js
   resources/css/widget.css
@@ -43,8 +43,9 @@ support-chat/
     Enums/                         ConversationStatus, MessageAuthor, AvailabilityStatus, ReplyMode
     Models/                        Conversation, Message, ProactiveState
     Actions/                       one class per use case (start, append, receive reply, ...)
-    Slack/                         HttpSlackClient, SlackStaffNameResolver, VerifySlackSignature,
-                                   ThreadFormatter, Mrkdwn
+    Slack/                         SlackConnector (Saloon) with Resources/, Requests/{Chat,Users}/,
+                                   Data/; HttpSlackClient, SlackStaffNameResolver,
+                                   VerifySlackSignature, ThreadFormatter, Mrkdwn
     Availability/                  ScheduleAvailability, SlackPresenceAvailability
     Http/Controllers, Http/Middleware, Http/Requests
     Jobs/                          ProcessSlackEvent, SendReplyFallback
@@ -70,7 +71,7 @@ host swaps them in `config/support-chat.php` without touching the package.
 | `Contracts\Availability` | `Availability\ScheduleAvailability` | online / away / unknown |
 | `Contracts\ReplyNotifier` | `Mail\MailReplyNotifier` | Deliver a staff reply to an absent visitor |
 | `Contracts\InboundEmailDriver` | `Inbound\NullInboundEmailDriver` | Parse an inbound-mail webhook into `Data\InboundEmail` |
-| `Contracts\SlackClient` | `Slack\HttpSlackClient` | Slack Web API calls |
+| `Contracts\SlackClient` | `Slack\HttpSlackClient` | Slack Web API calls, through the Saloon `Slack\SlackConnector` |
 | `Contracts\StaffNameResolver` | `Slack\SlackStaffNameResolver` | Name of the Slack user who wrote a staff reply |
 
 ```php

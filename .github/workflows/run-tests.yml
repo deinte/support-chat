@@ -41,6 +41,22 @@ jobs:
 
       - run: vendor/bin/pest
 
+  phpstan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    name: PHPStan
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: 8.4
+          coverage: none
+
+      - run: composer update --prefer-stable --prefer-dist --no-interaction
+
+      - run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+
   js:
     runs-on: ubuntu-latest
     timeout-minutes: 5

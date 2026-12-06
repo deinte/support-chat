@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to `deinte/support-chat` are documented in this file.
+
+## 1.0.0 - 2026-12-06
+
+A real package now: installable with Composer, documented, analysed and tested on its own.
+
+- The Slack Web API is called through a Saloon connector (`Slack\SlackConnector`) with
+  `chat()` and `users()` resources, one request class per endpoint and typed responses.
+  `HttpSlackClient` stays the default `SlackClient` and now wraps that connector.
+- `SlackClient::presence()` returns `Enums\SlackPresence` and `SlackClient::userInfo()`
+  returns `Slack\Data\SlackUser` (see UPGRADING.md if you wrote your own client).
+- Built on `spatie/laravel-package-tools`, with a `support-chat:install` command.
+- Translations moved to `resources/lang`; their publish tag is now
+  `support-chat-translations` (was `support-chat-lang`).
+- Websockets stay optional: nothing requires Reverb, Pusher or Echo, and tests pin that.
+- PHPStan (Larastan, level 6) and Pint in CI.
+
+## 0.2.0 - 2026-12-06
+
+- First release from its own repository, merging the Spot Workshops fork: staff Slack
+  pictures, deferred boot, hidden pages, broadcasting with an optional Echo script,
+  replies written in the host app, chat handover on sign-in.
+- The mail fallback mails once the visitor has left (no widget heartbeat) instead of
+  after a fixed delay; a polling widget keeps its heartbeat while a reply is pending.
+- Stand-alone Testbench suite and CI.
+
+## 0.1.0 - 2026-11-30
+
+- Initial version inside the Digitale Uitnodiging repository.

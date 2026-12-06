@@ -1,39 +1,52 @@
-# deinte/support-chat
+# Support chat for Laravel, answered from Slack
+
+[![Tests](https://github.com/deinte/support-chat/actions/workflows/run-tests.yml/badge.svg)](https://github.com/deinte/support-chat/actions/workflows/run-tests.yml)
+[![Latest version](https://img.shields.io/github/v/tag/deinte/support-chat?label=version)](https://github.com/deinte/support-chat/tags)
+[![License](https://img.shields.io/github/license/deinte/support-chat)](LICENSE.md)
 
 A support chat bubble for Laravel apps. Each visitor conversation becomes one thread in a
 Slack channel. When someone on your team replies in that thread, the reply shows up in the
-visitor's widget. If the visitor has left, the reply is emailed with a signed "continue
-the chat" link.
+visitor's widget, with the replier's Slack name and picture. If the visitor has left, the
+reply is emailed with a signed "continue the chat" link.
 
-- No build step: the widget is plain ES2020 and CSS, served by a package route and rendered
-  in a shadow root, so your CSS and its CSS never meet.
-- Polling works out of the box. Broadcasting through Laravel Echo is optional.
-- Everything that depends on your app (who the visitor is, what staff should see, copy,
-  colours, opening hours) arrives through config and four small contracts.
-- Off by default. While it is off, or on without Slack configured, there is no widget
+- **No websockets needed.** The widget polls, and the mail fallback knows from that poll
+  when a visitor has left. Reverb, Pusher or Ably only make replies arrive instantly
+  ([optional](#broadcasting-optional)); nothing in the package requires them.
+- **No build step.** The widget is plain ES2020 and CSS, served by a package route and
+  rendered in a shadow root, so your CSS and its CSS never meet.
+- **Yours to style.** Copy, colours, fonts, position, opening hours and proactive teasers
+  are config; who the visitor is and what staff see arrive through small contracts.
+- **Off by default.** While it is off, or on without Slack configured, there is no widget
   markup and every package route answers 404.
+- Slack is called through a [Saloon](https://docs.saloon.dev) connector.
 
 The full contract (JSON shapes, status codes, widget behaviour) is in
 [`docs/architecture.md`](docs/architecture.md).
+
+## Requirements
+
+PHP 8.3+, Laravel 12 or 13, a queue worker that honours delays (Redis, database, SQS) and a
+Slack workspace where you can create an app.
 
 ## Install
 
 ```bash
 composer require deinte/support-chat
-php artisan migrate
-php artisan vendor:publish --tag=support-chat-config   # optional
+php artisan support-chat:install
 ```
 
-The service provider is auto-discovered. Optional publish tags: `support-chat-migrations`,
-`support-chat-views`, `support-chat-lang`.
+The install command publishes `config/support-chat.php` and runs the migrations. The
+service provider is auto-discovered. Publish tags: `support-chat-config`,
+`support-chat-migrations`, `support-chat-views`, `support-chat-translations`.
 
-The package is not on Packagist. Add the repository to the app's `composer.json` first:
+Until the package is listed on Packagist, add its repository to the app's `composer.json`
+first:
 
 ```json
 "repositories": [
     { "type": "vcs", "url": "https://github.com/deinte/support-chat.git" }
 ],
-"require": { "deinte/support-chat": "^0.2" }
+"require": { "deinte/support-chat": "^1.0" }
 ```
 
 To work on the package from an app, swap that entry for a path repository pointing at a
@@ -112,7 +125,7 @@ If your app adds CSRF exceptions by path, nothing is needed for them.
 | `timing.poll_seconds` | `SUPPORT_CHAT_POLL_SECONDS` | `4` | Fast poll while a reply is awaited |
 | `timing.poll_idle_seconds` / `poll_max_seconds` | | `20` / `60` | Back-off of the poll |
 | `agent.name` / `role` / `avatar` | | `null` | Header of the panel; `name` also signs the mail |
-| `copy` | | `[]` | Override any string of `lang/*/support-chat.php` by key: widget, errors, Slack labels, mail and the expired page |
+| `copy` | | `[]` | Override any string of `resources/lang/*/support-chat.php` by key: widget, errors, Slack labels, mail and the expired page |
 | `quick_replies` | | `[]` | Suggested first questions |
 | `privacy_url` | | `null` | Link under the composer |
 | `position` | | `side 20, bottom 20, bottom_mobile 16` | Bubble offsets in px; `avoid` selectors of fixed bars to stay above; `pages` overrides per route or path |
@@ -261,6 +274,27 @@ triggers (recorded through `POST {prefix}/proactive`). The widget enforces the r
 never while typing, clicking, with the panel open or with an existing conversation.
 
 ## Slack
+
+### The Slack API client
+
+`Contracts\SlackClient` is what the package calls: `postMessage()`, `presence()` and
+`userInfo()`. The default `Slack\HttpSlackClient` sends them through
+`Slack\SlackConnector`, a Saloon connector you can also use directly:
+
+```php
+use Deinte\SupportChat\Slack\Data\PostMessageData;
+use Deinte\SupportChat\Slack\SlackConnector;
+
+$slack = app(SlackConnector::class); // bot token and timeout from config
+
+$slack->chat()->postMessage(new PostMessageData('C0123456789', 'Hello'));
+$slack->users()->presence('U0123ABCD');  // SlackPresence::Active or ::Away
+$slack->users()->info('U0123ABCD');      // SlackUser with name() and avatar
+```
+
+Slack answers most errors with HTTP 200 and `"ok": false`; the connector treats those as
+failures too, so every failure is a `SlackException` carrying Slack's error code (or
+`timeout`, `http_{status}`, `invalid_response`).
 
 ### Handled and ignored events
 
@@ -411,3 +445,22 @@ closes conversations after `retention.auto_close_days` (30). Widget polls do not
 as activity. The conversation stores no IP address and only the browser and OS family,
 never the full user agent. Logs carry the Slack error code and the conversation's public
 id, never a token or a message body.
+
+## Development
+
+```bash
+composer test      # Pest on Orchestra Testbench
+composer format    # Pint
+composer analyse   # PHPStan (Larastan, level 6); run it on PHP 8.3 or 8.4
+```
+
+`dev/` holds a mock harness for the widget alone (`node dev/server.mjs`), see
+[`dev/README.md`](dev/README.md).
+
+## Changelog and upgrading
+
+See [CHANGELOG.md](CHANGELOG.md) and [UPGRADING.md](UPGRADING.md).
+
+## License
+
+MIT. See [LICENSE.md](LICENSE.md).

@@ -1,0 +1,17 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    level: 6
+    paths:
+        - src
+        - config
+        - routes
+        - database
+    tmpDir: build/phpstan
+    ignoreErrors:
+        # This is the package's own config file: env() belongs here, but Larastan only
+        # recognises the application's config directory.
+        -
+            identifier: larastan.noEnvCallsOutsideOfConfig
+            path: config/support-chat.php

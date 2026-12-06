@@ -11,15 +11,18 @@ use Deinte\SupportChat\Contracts\InboundEmailDriver;
 use Deinte\SupportChat\Contracts\ReplyNotifier;
 use Deinte\SupportChat\Contracts\SlackClient;
 use Deinte\SupportChat\Contracts\StaffNameResolver;
+use Deinte\SupportChat\Slack\SlackConnector;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\ServiceProvider;
+use Spatie\LaravelPackageTools\Commands\InstallCommand;
+use Spatie\LaravelPackageTools\Package;
+use Spatie\LaravelPackageTools\PackageServiceProvider;
 
-final class SupportChatServiceProvider extends ServiceProvider
+class SupportChatServiceProvider extends PackageServiceProvider
 {
     /** @var array<class-string, string> contract => config key under support-chat.contracts */
-    private const CONTRACTS = [
+    protected const CONTRACTS = [
         ContextProvider::class => 'context_provider',
         Availability::class => 'availability',
         ReplyNotifier::class => 'reply_notifier',
@@ -28,35 +31,44 @@ final class SupportChatServiceProvider extends ServiceProvider
         StaffNameResolver::class => 'staff_name_resolver',
     ];
 
-    public function register(): void
+    public function configurePackage(Package $package): void
     {
-        $this->mergeConfigFrom(__DIR__.'/../config/support-chat.php', 'support-chat');
+        $package
+            ->name('support-chat')
+            ->hasConfigFile()
+            ->hasViews('support-chat')
+            ->hasTranslations()
+            ->discoversMigrations()
+            ->runsMigrations()
+            ->hasCommand(PruneConversations::class)
+            ->hasInstallCommand(function (InstallCommand $command): void {
+                $command
+                    ->publishConfigFile()
+                    ->askToRunMigrations()
+                    ->endWith(function (InstallCommand $command): void {
+                        $command->info('Next: create the Slack app from the manifest in the README, set SLACK_SUPPORT_BOT_TOKEN,');
+                        $command->info('SLACK_SUPPORT_SIGNING_SECRET and SLACK_SUPPORT_CHANNEL, set SUPPORT_CHAT_ENABLED=true and');
+                        $command->info('put <x-support-chat::widget /> before </body> in your layouts.');
+                    })
+                    ->askToStarRepoOnGitHub('deinte/support-chat');
+            });
+    }
 
+    public function packageRegistered(): void
+    {
         foreach (self::CONTRACTS as $contract => $key) {
             $this->app->bind($contract, fn ($app) => $app->make(config("support-chat.contracts.{$key}")));
         }
+
+        // Built per use from config: the token or timeout may change after boot (tests, tenants).
+        $this->app->bind(SlackConnector::class, fn (): SlackConnector => SlackConnector::fromConfig());
     }
 
-    public function boot(): void
+    public function packageBooted(): void
     {
-        $root = dirname(__DIR__);
-
-        $this->loadMigrationsFrom("{$root}/database/migrations");
-        $this->loadTranslationsFrom("{$root}/lang", 'support-chat');
-        $this->loadViewsFrom("{$root}/resources/views", 'support-chat');
-
         Blade::componentNamespace('Deinte\\SupportChat\\View\\Components', 'support-chat');
 
-        $this->registerRoutes($root);
-
-        if ($this->app->runningInConsole()) {
-            $this->commands([PruneConversations::class]);
-
-            $this->publishes(["{$root}/config/support-chat.php" => config_path('support-chat.php')], 'support-chat-config');
-            $this->publishes(["{$root}/database/migrations" => database_path('migrations')], 'support-chat-migrations');
-            $this->publishes(["{$root}/resources/views" => resource_path('views/vendor/support-chat')], 'support-chat-views');
-            $this->publishes(["{$root}/lang" => $this->app->langPath('vendor/support-chat')], 'support-chat-lang');
-        }
+        $this->registerRoutes();
 
         // Registered always, run only while active: config can change after boot.
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -67,12 +79,14 @@ final class SupportChatServiceProvider extends ServiceProvider
     }
 
     /**
-     * Registered from boot(), so before the host's own route files (which the
+     * Registered from boot, so before the host's own route files (which the
      * framework loads once the application has booted). A host catch-all such as
      * Route::any('/{any}') therefore never shadows these routes.
      */
-    private function registerRoutes(string $root): void
+    protected function registerRoutes(): void
     {
+        $root = dirname(__DIR__);
+
         $group = Route::prefix((string) config('support-chat.routes.prefix', 'support-chat'))
             ->name('support-chat.');
 
