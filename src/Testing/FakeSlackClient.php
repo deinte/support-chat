@@ -6,7 +6,9 @@ namespace Deinte\SupportChat\Testing;
 
 use Deinte\SupportChat\Contracts\SlackClient;
 use Deinte\SupportChat\Data\SlackMessageRef;
+use Deinte\SupportChat\Enums\SlackPresence;
 use Deinte\SupportChat\Exceptions\SlackException;
+use Deinte\SupportChat\Slack\Data\SlackUser;
 use PHPUnit\Framework\Assert;
 
 /**
@@ -68,7 +70,7 @@ final class FakeSlackClient implements SlackClient
         return new SlackMessageRef($channel, $ts);
     }
 
-    public function presence(string $userId): string
+    public function presence(string $userId): SlackPresence
     {
         $this->presenceCalls++;
 
@@ -76,10 +78,10 @@ final class FakeSlackClient implements SlackClient
             throw new SlackException($this->failure);
         }
 
-        return $this->presence[$userId] ?? 'away';
+        return SlackPresence::fromSlack($this->presence[$userId] ?? 'away');
     }
 
-    public function userInfo(string $userId): array
+    public function userInfo(string $userId): SlackUser
     {
         $this->userInfoCalls++;
 
@@ -87,7 +89,9 @@ final class FakeSlackClient implements SlackClient
             throw new SlackException($this->failure);
         }
 
-        return $this->users[$userId] ?? throw new SlackException('user_not_found');
+        $user = $this->users[$userId] ?? throw new SlackException('user_not_found');
+
+        return SlackUser::fromArray(['id' => $userId, ...$user]);
     }
 
     /** @return array<int, array{channel: string, text: string, blocks: array<int, array<string, mixed>>, thread_ts: string|null, ts: string}> */

@@ -1,14 +1,16 @@
 {
     "name": "deinte/support-chat",
-    "description": "A support chat bubble for Laravel apps that bridges every conversation to a Slack thread, with an email fallback when the visitor has left.",
+    "description": "A support chat bubble for Laravel apps: every conversation becomes a Slack thread, staff reply from Slack, and replies a visitor misses are emailed with a link back into the chat. Websockets optional.",
     "type": "library",
     "license": "MIT",
     "keywords": [
         "laravel",
         "support",
         "chat",
+        "live-chat",
         "slack",
-        "livechat"
+        "widget",
+        "saloon"
     ],
     "homepage": "https://github.com/deinte/support-chat",
     "authors": [
@@ -19,9 +21,12 @@
     ],
     "require": {
         "php": "^8.3",
-        "laravel/framework": "^12.0|^13.0"
+        "laravel/framework": "^12.0|^13.0",
+        "saloonphp/saloon": "^4.5",
+        "spatie/laravel-package-tools": "^1.93"
     },
     "require-dev": {
+        "larastan/larastan": "^3.0",
         "laravel/pint": "^1.32",
         "orchestra/testbench": "^10.0|^11.0",
         "pestphp/pest": "^4.0",
@@ -39,7 +44,8 @@
     },
     "scripts": {
         "test": "pest",
-        "lint": "pint"
+        "format": "pint",
+        "analyse": "phpstan analyse --memory-limit=1G"
     },
     "extra": {
         "laravel": {
@@ -55,5 +61,9 @@
         }
     },
     "minimum-stability": "stable",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "support": {
+        "issues": "https://github.com/deinte/support-chat/issues",
+        "source": "https://github.com/deinte/support-chat"
+    }
 }

@@ -54,13 +54,7 @@ final class SlackStaffNameResolver implements StaffNameResolver
             return ['name' => null, 'avatar' => null];
         }
 
-        $profile = [
-            'name' => $this->pick($user['profile']['first_name'] ?? null)
-                ?? $this->pick($user['profile']['real_name'] ?? null)
-                ?? $this->pick($user['real_name'] ?? null),
-            'avatar' => $this->url($user['profile']['image_72'] ?? null)
-                ?? $this->url($user['profile']['image_48'] ?? null),
-        ];
+        $profile = ['name' => $user->name(), 'avatar' => $user->avatar];
 
         Cache::put($key, $profile, max(1, (int) config('support-chat.slack.staff_name_cache_seconds', 86400)));
 
@@ -70,13 +64,5 @@ final class SlackStaffNameResolver implements StaffNameResolver
     private function pick(mixed $value): ?string
     {
         return is_string($value) && trim($value) !== '' ? trim($value) : null;
-    }
-
-    /** Only https URLs reach the widget: the picture is rendered on the visitor's page. */
-    private function url(mixed $value): ?string
-    {
-        $value = $this->pick($value);
-
-        return $value !== null && str_starts_with($value, 'https://') ? $value : null;
     }
 }

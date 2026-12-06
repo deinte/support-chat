@@ -8,9 +8,19 @@ use RuntimeException;
 
 final class SlackException extends RuntimeException
 {
-    /** @param  string  $error  Slack's error code, or `timeout` / `connection_failed` / `http_{status}` */
+    /** @param  string  $error  Slack's error code, or `timeout` / `http_{status}` / `invalid_response` */
     public function __construct(public readonly string $error)
     {
         parent::__construct("Slack API error: {$error}");
+    }
+
+    public static function timeout(): self
+    {
+        return new self('timeout');
+    }
+
+    public static function httpStatus(int $status): self
+    {
+        return new self("http_{$status}");
     }
 }

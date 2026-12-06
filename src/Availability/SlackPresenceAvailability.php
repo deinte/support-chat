@@ -7,6 +7,7 @@ namespace Deinte\SupportChat\Availability;
 use Deinte\SupportChat\Contracts\Availability;
 use Deinte\SupportChat\Contracts\SlackClient;
 use Deinte\SupportChat\Enums\AvailabilityStatus;
+use Deinte\SupportChat\Enums\SlackPresence;
 use Deinte\SupportChat\Exceptions\SlackException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -41,7 +42,7 @@ final class SlackPresenceAvailability implements Availability
             $status = AvailabilityStatus::Away;
 
             foreach ($userIds as $userId) {
-                if ($this->slack->presence($userId) === 'active') {
+                if ($this->slack->presence($userId) === SlackPresence::Active) {
                     $status = AvailabilityStatus::Online;
                     break;
                 }

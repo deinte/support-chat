@@ -4,80 +4,51 @@ declare(strict_types=1);
 
 namespace Deinte\SupportChat\Slack;
 
+use Closure;
 use Deinte\SupportChat\Contracts\SlackClient;
 use Deinte\SupportChat\Data\SlackMessageRef;
+use Deinte\SupportChat\Enums\SlackPresence;
 use Deinte\SupportChat\Exceptions\SlackException;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\PendingRequest;
-use Illuminate\Http\Client\Response;
-use Illuminate\Support\Facades\Http;
+use Deinte\SupportChat\Slack\Data\PostMessageData;
+use Deinte\SupportChat\Slack\Data\SlackUser;
+use Saloon\Exceptions\Request\FatalRequestException;
 
+/**
+ * The default SlackClient: the Slack Web API through {@see SlackConnector}.
+ * Slack being unreachable or too slow (`slack.timeout`) becomes a
+ * SlackException `timeout`, like every other failure.
+ */
 final class HttpSlackClient implements SlackClient
 {
-    private const BASE_URL = 'https://slack.com/api/';
+    public function __construct(private readonly SlackConnector $slack) {}
 
     public function postMessage(string $channel, string $text, array $blocks = [], ?string $threadTs = null): SlackMessageRef
     {
-        $data = $this->call(fn (PendingRequest $http) => $http->asJson()->post('chat.postMessage', array_filter([
-            'channel' => $channel,
-            'text' => $text,
-            'blocks' => $blocks,
-            'thread_ts' => $threadTs,
-            'unfurl_links' => false,
-            'unfurl_media' => false,
-        ], fn ($value) => $value !== null && $value !== [])));
-
-        if (! is_string($data['ts'] ?? null)) {
-            throw new SlackException('invalid_response');
-        }
-
-        return new SlackMessageRef((string) ($data['channel'] ?? $channel), $data['ts']);
+        return $this->call(fn () => $this->slack->chat()->postMessage(new PostMessageData($channel, $text, $blocks, $threadTs)));
     }
 
-    public function presence(string $userId): string
+    public function presence(string $userId): SlackPresence
     {
-        $data = $this->call(fn (PendingRequest $http) => $http->get('users.getPresence', ['user' => $userId]));
-
-        return ($data['presence'] ?? null) === 'active' ? 'active' : 'away';
+        return $this->call(fn () => $this->slack->users()->presence($userId));
     }
 
-    public function userInfo(string $userId): array
+    public function userInfo(string $userId): SlackUser
     {
-        $data = $this->call(fn (PendingRequest $http) => $http->get('users.info', ['user' => $userId]));
-
-        return is_array($data['user'] ?? null) ? $data['user'] : [];
+        return $this->call(fn () => $this->slack->users()->info($userId));
     }
 
     /**
-     * @param  callable(PendingRequest): Response  $request
-     * @return array<string, mixed>
+     * @template T
+     *
+     * @param  Closure(): T  $request
+     * @return T
      */
-    private function call(callable $request): array
+    private function call(Closure $request): mixed
     {
-        $timeout = max(1, (int) config('support-chat.slack.timeout', 5));
-
-        $http = Http::baseUrl(self::BASE_URL)
-            ->withToken((string) config('support-chat.slack.bot_token'))
-            ->acceptJson()
-            ->connectTimeout($timeout)
-            ->timeout($timeout);
-
         try {
-            $response = $request($http);
-        } catch (ConnectionException) {
-            throw new SlackException('timeout');
+            return $request();
+        } catch (FatalRequestException) {
+            throw SlackException::timeout();
         }
-
-        if (! $response->successful()) {
-            throw new SlackException('http_'.$response->status());
-        }
-
-        $data = $response->json();
-
-        if (! is_array($data) || ($data['ok'] ?? false) !== true) {
-            throw new SlackException(is_array($data) && is_string($data['error'] ?? null) ? $data['error'] : 'invalid_response');
-        }
-
-        return $data;
     }
 }
