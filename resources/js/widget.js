@@ -504,8 +504,12 @@
         const t = S.cfg.timing;
         // Echo delivers the nudges; the poll is then a safety net and a heartbeat that
         // keeps the visitor "present" (within presence_seconds), so replies stay live.
+        // Without Echo the same holds while a reply is awaited or unread: the mail
+        // fallback reads a missed heartbeat as "gone", so the back-off stops there.
         const heartbeat = Math.max(t.fast, Math.min(t.max, t.presence - 15));
-        const cap = S.echo ? heartbeat : S.open && awaitingSince() !== null && !replyOverdue() ? t.fast : S.open ? t.idle : t.max;
+        const keepPresent = awaitingSince() !== null || S.unread > 0;
+        const backoff = S.open && awaitingSince() !== null && !replyOverdue() ? t.fast : S.open ? t.idle : t.max;
+        const cap = S.echo ? heartbeat : keepPresent ? Math.min(backoff, heartbeat) : backoff;
         if (reset || !S.pollInterval) S.pollInterval = t.fast;
         const delay = S.echo ? heartbeat : Math.min(S.pollInterval, cap);
 
