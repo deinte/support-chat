@@ -10,7 +10,10 @@ use Deinte\SupportChat\Data\SlackMessageRef;
 use Deinte\SupportChat\Enums\SlackPresence;
 use Deinte\SupportChat\Exceptions\SlackException;
 use Deinte\SupportChat\Slack\Data\PostMessageData;
+use Deinte\SupportChat\Slack\Data\SlackIdentity;
 use Deinte\SupportChat\Slack\Data\SlackUser;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Saloon\Exceptions\Request\FatalRequestException;
 
 /**
@@ -22,9 +25,35 @@ final class HttpSlackClient implements SlackClient
 {
     public function __construct(private readonly SlackConnector $slack) {}
 
-    public function postMessage(string $channel, string $text, array $blocks = [], ?string $threadTs = null): SlackMessageRef
+    public function postMessage(string $channel, string $text, array $blocks = [], ?string $threadTs = null, ?SlackIdentity $as = null): SlackMessageRef
     {
-        return $this->call(fn () => $this->slack->chat()->postMessage(new PostMessageData($channel, $text, $blocks, $threadTs)));
+        $message = new PostMessageData($channel, $text, $blocks, $threadTs, $as);
+
+        try {
+            return $this->call(fn () => $this->slack->chat()->postMessage($message));
+        } catch (SlackException $exception) {
+            // Without chat:write.customize the message still goes out, as the bot.
+            if ($as === null || $exception->error !== 'missing_scope') {
+                throw $exception;
+            }
+
+            if (Cache::add('support-chat:slack-no-customize', true, now()->addDay())) {
+                Log::notice('Support chat: add the chat:write.customize bot scope to show who wrote each message in Slack');
+            }
+
+            return $this->call(fn () => $this->slack->chat()->postMessage($message->withoutIdentity()));
+        }
+    }
+
+    public function addReaction(string $channel, string $timestamp, string $emoji): void
+    {
+        try {
+            $this->call(fn () => $this->slack->reactions()->add($channel, $timestamp, $emoji));
+        } catch (SlackException $exception) {
+            if ($exception->error !== 'already_reacted') {
+                throw $exception;
+            }
+        }
     }
 
     public function presence(string $userId): SlackPresence

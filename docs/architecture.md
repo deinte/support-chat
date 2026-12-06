@@ -106,8 +106,10 @@ interface ReplyNotifier
 
 interface SlackClient
 {
-    /** @throws SlackException */
-    public function postMessage(string $channel, string $text, array $blocks = [], ?string $threadTs = null): SlackMessageRef;
+    /** @throws SlackException  $as posts under another name and icon (needs chat:write.customize) */
+    public function postMessage(string $channel, string $text, array $blocks = [], ?string $threadTs = null, ?SlackIdentity $as = null): SlackMessageRef;
+    /** @throws SlackException  needs reactions:write; already_reacted is not an error */
+    public function addReaction(string $channel, string $timestamp, string $emoji): void;
     /** @throws SlackException  needs users:read */
     public function presence(string $userId): SlackPresence;
     /** @throws SlackException  name and https avatar from users.info (needs users:read) */

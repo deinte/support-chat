@@ -328,10 +328,12 @@ features:
 oauth_config:
   scopes:
     bot:
-      - chat:write          # post thread starters and visitor messages
-      - channels:history    # receive message events in a public channel
-      - groups:history      # only needed for a private channel
-      # - users:read        # optional: Slack presence and staff reply names
+      - chat:write            # post thread starters and visitor messages
+      - chat:write.customize  # post visitor messages under the visitor's name
+      - channels:history      # receive message events in a public channel
+      - groups:history        # only needed for a private channel
+      - reactions:write       # mark replies the visitor read (👀) or got by mail (📧)
+      - users:read            # Slack presence, staff reply names and pictures
 settings:
   event_subscriptions:
     request_url: https://example.com/support-chat/slack/events
@@ -343,11 +345,20 @@ settings:
   token_rotation_enabled: false
 ```
 
-Optional: add the `users:read` bot scope when you use `SlackPresenceAvailability`, which
-reads `users.getPresence` for `SUPPORT_CHAT_SLACK_USER_IDS`. With the same scope each staff
-reply is stored with the replier's name from `users.info` (`author_name`, next to
-`slack_user_id`). Without it the name stays empty unless `slack.staff_names` maps that
-user id; replies are stored and delivered the same either way.
+Only `chat:write` and the history scopes are required; every other scope adds something
+and the chat works the same without it (a notice is logged once a day):
+
+- `chat:write.customize`: visitor messages show in the thread under the visitor's name
+  (`Marie (visitor)`, or their email, else "Anonymous visitor") with
+  `slack.visitor_icon`, and replies sent from your own admin under that staff member's
+  name and picture. Without it everything is posted as the bot.
+- `reactions:write`: staff replies get a reaction once they reach the visitor: 👀 when
+  the visitor read them in the chat, 📧 when they went out by mail. Change or switch off
+  the emoji in `slack.receipts`.
+- `users:read`: needed by `SlackPresenceAvailability` (`users.getPresence`). Each staff
+  reply is also stored with the replier's name and picture from `users.info`
+  (`author_name`, `author_avatar`). Without it the name stays empty unless
+  `slack.staff_names` maps that user id; replies are delivered the same either way.
 
 ### Setup steps
 

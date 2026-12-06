@@ -5,16 +5,20 @@ declare(strict_types=1);
 namespace Deinte\SupportChat\Slack;
 
 use Deinte\SupportChat\Models\Conversation;
+use Deinte\SupportChat\Slack\Data\SlackIdentity;
 use Deinte\SupportChat\SupportChat;
 
 /**
  * Builds Slack messages. Visitor text goes out as `plain_text` (no formatting,
  * no mentions) and Slack-escaped in the `text` notification fallback. The
  * staff context carries no secrets and no IP address.
+ *
+ * Visitor messages and staff replies written outside Slack carry an identity
+ * (`as`), so the thread shows who said what instead of the bot's name.
  */
 final class ThreadFormatter
 {
-    /** @return array{text: string, blocks: array<int, array<string, mixed>>} */
+    /** @return array{text: string, blocks: array<int, array<string, mixed>>, as: SlackIdentity} */
     public function starter(Conversation $conversation, string $body): array
     {
         $who = $this->who($conversation);
@@ -51,25 +55,39 @@ final class ThreadFormatter
         return [
             'text' => strip_tags($who).': '.Mrkdwn::escape($body),
             'blocks' => $blocks,
+            'as' => $this->visitor($conversation),
         ];
     }
 
-    /** @return array{text: string, blocks: array<int, array<string, mixed>>} */
-    public function reply(string $body): array
+    /** @return array{text: string, blocks: array<int, array<string, mixed>>, as: SlackIdentity} */
+    public function reply(Conversation $conversation, string $body): array
     {
         return [
             'text' => Mrkdwn::escape($body),
             'blocks' => [$this->messageBlock($body)],
+            'as' => $this->visitor($conversation),
         ];
+    }
+
+    /** The visitor as a Slack author: their name (or email), marked as the visitor. */
+    public function visitor(Conversation $conversation): SlackIdentity
+    {
+        $name = filled($conversation->name) ? (string) $conversation->name
+            : (filled($conversation->email) ? (string) $conversation->email : SupportChat::text('slack_anonymous'));
+
+        return new SlackIdentity(
+            username: SupportChat::text('slack_visitor_name', ['name' => $name]),
+            iconEmoji: (string) config('support-chat.slack.visitor_icon', ':bust_in_silhouette:'),
+        );
     }
 
     /**
      * A staff reply written outside Slack, posted by the bot: who wrote it,
      * then the text as plain text.
      *
-     * @return array{text: string, blocks: array<int, array<string, mixed>>}
+     * @return array{text: string, blocks: array<int, array<string, mixed>>, as: SlackIdentity}
      */
-    public function staffReply(string $authorName, string $body): array
+    public function staffReply(string $authorName, string $body, ?string $authorAvatar = null): array
     {
         $label = SupportChat::text('slack_staff_reply', ['name' => $authorName]);
 
@@ -79,6 +97,7 @@ final class ThreadFormatter
                 ['type' => 'context', 'elements' => [['type' => 'plain_text', 'text' => $label, 'emoji' => true]]],
                 $this->messageBlock($body),
             ],
+            'as' => new SlackIdentity($authorName, iconUrl: $authorAvatar),
         ];
     }
 

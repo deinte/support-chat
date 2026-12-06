@@ -72,6 +72,16 @@ return [
         // come from users.info (image_72), like the names.
         'staff_avatars' => [],
         'staff_name_cache_seconds' => 86400,
+        // Visitor messages are posted under the visitor's name with this icon,
+        // so the thread shows who said what (needs chat:write.customize).
+        'visitor_icon' => ':bust_in_silhouette:',
+        // Reactions on staff replies showing what reached the visitor: read in
+        // the chat, or mailed because they had left (needs reactions:write).
+        // Set one to null to leave it out.
+        'receipts' => [
+            'seen' => 'eyes',
+            'mailed' => 'email',
+        ],
     ],
 
     /*

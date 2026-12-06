@@ -25,7 +25,7 @@ final class AppendVisitorMessage
     /** @throws SlackException */
     public function execute(Conversation $conversation, string $body): Message
     {
-        $reply = $this->formatter->reply($body);
+        $reply = $this->formatter->reply($conversation, $body);
 
         try {
             $ref = $this->slack->postMessage(
@@ -33,6 +33,7 @@ final class AppendVisitorMessage
                 $reply['text'],
                 $reply['blocks'],
                 $conversation->slack_thread_ts,
+                $reply['as'],
             );
         } catch (SlackException $exception) {
             Log::warning('Support chat: could not post a visitor message to Slack', [

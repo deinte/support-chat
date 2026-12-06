@@ -2,6 +2,19 @@
 
 All notable changes to `deinte/support-chat` are documented in this file.
 
+## 2.0.0 - 2026-12-06
+
+- The Slack thread shows who said what: visitor messages are posted under the visitor's
+  name (or email) with `slack.visitor_icon`, replies sent from the host under the staff
+  member's name and picture (`Slack\Data\SlackIdentity`, needs the
+  `chat:write.customize` scope; without it they are posted as the bot, as before).
+- Read receipts in Slack: staff replies get 👀 once the visitor read them in the chat and
+  📧 once they were mailed (`slack.receipts`, needs `reactions:write`; queued job
+  `Jobs\MarkRepliesInSlack`).
+- **Breaking for own `SlackClient` implementations:** `postMessage()` takes an optional
+  `?SlackIdentity $as`, and the contract has a new `addReaction()`. See UPGRADING.md.
+- New copy key `slack_visitor_name`.
+
 ## 1.2.0 - 2026-12-06
 
 - `SlackPresenceAvailability` needs no user ids any more: it watches the Slack users who

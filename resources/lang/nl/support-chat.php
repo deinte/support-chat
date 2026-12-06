@@ -36,6 +36,7 @@ return [
     'error_no_conversation' => 'Stuur eerst een bericht.',
 
     // Slack (voor het team).
+    'slack_visitor_name' => ':name (bezoeker)',
     'slack_anonymous' => 'Anonieme bezoeker',
     'slack_page' => 'Pagina',
     'slack_device' => 'Toestel',

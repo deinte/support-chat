@@ -39,7 +39,7 @@ final class SendStaffReply
             throw new InvalidArgumentException('A staff reply needs text.');
         }
 
-        $slackTs = $this->postToThread($conversation, $body, $authorName);
+        $slackTs = $this->postToThread($conversation, $body, $authorName, $authorAvatar);
 
         /** @var Message $message a ts the bot just received cannot be a duplicate */
         $message = $this->receive->execute($conversation, $body, $slackTs, authorName: $authorName, authorAvatar: $authorAvatar);
@@ -47,16 +47,16 @@ final class SendStaffReply
         return $message;
     }
 
-    private function postToThread(Conversation $conversation, string $body, string $authorName): ?string
+    private function postToThread(Conversation $conversation, string $body, string $authorName, ?string $authorAvatar): ?string
     {
         if ($conversation->slack_thread_ts === null || $conversation->slack_channel === null) {
             return null;
         }
 
-        $reply = $this->formatter->staffReply($authorName, $body);
+        $reply = $this->formatter->staffReply($authorName, $body, $authorAvatar);
 
         try {
-            return $this->slack->postMessage($conversation->slack_channel, $reply['text'], $reply['blocks'], $conversation->slack_thread_ts)->ts;
+            return $this->slack->postMessage($conversation->slack_channel, $reply['text'], $reply['blocks'], $conversation->slack_thread_ts, $reply['as'])->ts;
         } catch (SlackException $exception) {
             Log::warning('Support chat: could not mirror a staff reply into Slack', [
                 'error' => $exception->error,

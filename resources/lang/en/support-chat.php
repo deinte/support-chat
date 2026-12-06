@@ -36,6 +36,7 @@ return [
     'error_no_conversation' => 'Send a message first.',
 
     // Slack (staff-facing).
+    'slack_visitor_name' => ':name (visitor)',
     'slack_anonymous' => 'Anonymous visitor',
     'slack_page' => 'Page',
     'slack_device' => 'Device',

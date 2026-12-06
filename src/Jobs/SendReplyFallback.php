@@ -6,6 +6,7 @@ namespace Deinte\SupportChat\Jobs;
 
 use Deinte\SupportChat\Contracts\ReplyNotifier;
 use Deinte\SupportChat\Enums\MessageAuthor;
+use Deinte\SupportChat\Enums\ReplyReceipt;
 use Deinte\SupportChat\Models\Conversation;
 use Deinte\SupportChat\Models\Message;
 use Deinte\SupportChat\SupportChat;
@@ -88,6 +89,8 @@ final class SendReplyFallback implements ShouldBeUniqueUntilProcessing, ShouldQu
         $notifier->notify($conversation, $messages, $continueUrl);
 
         $conversation->messages()->whereKey($messages->modelKeys())->update(['notified_at' => now()]);
+
+        MarkRepliesInSlack::dispatchFor($conversation, $messages->modelKeys(), ReplyReceipt::Mailed);
     }
 
     /**

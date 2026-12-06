@@ -4,26 +4,13 @@ declare(strict_types=1);
 
 use Deinte\SupportChat\Enums\SlackPresence;
 use Deinte\SupportChat\Exceptions\SlackException;
-use Deinte\SupportChat\Slack\HttpSlackClient;
 use Deinte\SupportChat\Slack\Requests\Chat\PostMessageRequest;
 use Deinte\SupportChat\Slack\Requests\Users\GetUserInfoRequest;
 use Deinte\SupportChat\Slack\Requests\Users\GetUserPresenceRequest;
-use Deinte\SupportChat\Slack\SlackConnector;
 use Saloon\Exceptions\Request\FatalRequestException;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
 use Saloon\Http\PendingRequest;
-
-/** The real client, talking to a mocked Slack. */
-function scSlackApi(MockClient $mock): HttpSlackClient
-{
-    config(['support-chat.slack.bot_token' => 'xoxb-test-token', 'support-chat.slack.timeout' => 3]);
-
-    $connector = SlackConnector::fromConfig()->withMockClient($mock);
-    app()->instance(SlackConnector::class, $connector);
-
-    return app(HttpSlackClient::class);
-}
 
 it('posts a message with the bot token, without previews or empty fields, and returns its ts', function () {
     $mock = new MockClient([PostMessageRequest::class => MockResponse::make(['ok' => true, 'channel' => 'C0SUPPORT', 'ts' => '1800000000.000100'])]);

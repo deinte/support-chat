@@ -1,5 +1,18 @@
 # Upgrading
 
+## From 1.x to 2.0
+
+Nothing changes for apps that use the default Slack client (`HttpSlackClient`) or
+`FakeSlackClient`. Add the `chat:write.customize` and `reactions:write` bot scopes to the
+Slack app and reinstall it to get names and receipts in the thread.
+
+- **Own `SlackClient` implementation:** add the parameter
+  `?Deinte\SupportChat\Slack\Data\SlackIdentity $as = null` to `postMessage()` (send it
+  as `username` / `icon_url` / `icon_emoji`, or ignore it), and implement
+  `addReaction(string $channel, string $timestamp, string $emoji): void` (a no-op is fine).
+- **Published config:** add `slack.visitor_icon` and `slack.receipts` from the package
+  config if you want to change them; the defaults apply otherwise.
+
 ## From 0.2 to 1.0
 
 Nothing changes for apps that use the default Slack client and the shipped translations.

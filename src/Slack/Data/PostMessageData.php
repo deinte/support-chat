@@ -13,12 +13,19 @@ final readonly class PostMessageData
         public string $text,
         public array $blocks = [],
         public ?string $threadTs = null,
+        public ?SlackIdentity $as = null,
     ) {}
+
+    public function withoutIdentity(): self
+    {
+        return new self($this->channel, $this->text, $this->blocks, $this->threadTs);
+    }
 
     /** @return array<string, mixed> */
     public function toArray(): array
     {
         return array_filter([
+            ...($this->as?->toArray() ?? []),
             'channel' => $this->channel,
             'text' => $this->text,
             'blocks' => $this->blocks,

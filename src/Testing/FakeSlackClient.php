@@ -8,6 +8,7 @@ use Deinte\SupportChat\Contracts\SlackClient;
 use Deinte\SupportChat\Data\SlackMessageRef;
 use Deinte\SupportChat\Enums\SlackPresence;
 use Deinte\SupportChat\Exceptions\SlackException;
+use Deinte\SupportChat\Slack\Data\SlackIdentity;
 use Deinte\SupportChat\Slack\Data\SlackUser;
 use PHPUnit\Framework\Assert;
 
@@ -16,8 +17,11 @@ use PHPUnit\Framework\Assert;
  */
 final class FakeSlackClient implements SlackClient
 {
-    /** @var array<int, array{channel: string, text: string, blocks: array<int, array<string, mixed>>, thread_ts: string|null, ts: string}> */
+    /** @var array<int, array{channel: string, text: string, blocks: array<int, array<string, mixed>>, thread_ts: string|null, ts: string, as: SlackIdentity|null}> */
     public array $posts = [];
+
+    /** @var array<int, array{channel: string, ts: string, emoji: string}> */
+    public array $reactions = [];
 
     /** @var array<string, string> user id => 'active' | 'away' */
     public array $presence = [];
@@ -56,7 +60,7 @@ final class FakeSlackClient implements SlackClient
         return $this;
     }
 
-    public function postMessage(string $channel, string $text, array $blocks = [], ?string $threadTs = null): SlackMessageRef
+    public function postMessage(string $channel, string $text, array $blocks = [], ?string $threadTs = null, ?SlackIdentity $as = null): SlackMessageRef
     {
         if ($this->failure !== null) {
             throw new SlackException($this->failure);
@@ -65,9 +69,27 @@ final class FakeSlackClient implements SlackClient
         $this->sequence++;
         $ts = sprintf('17%08d.%06d', $this->sequence, $this->sequence);
 
-        $this->posts[] = ['channel' => $channel, 'text' => $text, 'blocks' => $blocks, 'thread_ts' => $threadTs, 'ts' => $ts];
+        $this->posts[] = ['channel' => $channel, 'text' => $text, 'blocks' => $blocks, 'thread_ts' => $threadTs, 'ts' => $ts, 'as' => $as];
 
         return new SlackMessageRef($channel, $ts);
+    }
+
+    public function addReaction(string $channel, string $timestamp, string $emoji): void
+    {
+        if ($this->failure !== null) {
+            throw new SlackException($this->failure);
+        }
+
+        $this->reactions[] = ['channel' => $channel, 'ts' => $timestamp, 'emoji' => $emoji];
+    }
+
+    /** @return array<int, string> emoji names on one message, in order */
+    public function reactionsOn(string $timestamp): array
+    {
+        return array_values(array_map(
+            fn (array $reaction): string => $reaction['emoji'],
+            array_filter($this->reactions, fn (array $reaction): bool => $reaction['ts'] === $timestamp),
+        ));
     }
 
     public function presence(string $userId): SlackPresence
@@ -94,19 +116,19 @@ final class FakeSlackClient implements SlackClient
         return SlackUser::fromArray(['id' => $userId, ...$user]);
     }
 
-    /** @return array<int, array{channel: string, text: string, blocks: array<int, array<string, mixed>>, thread_ts: string|null, ts: string}> */
+    /** @return array<int, array{channel: string, text: string, blocks: array<int, array<string, mixed>>, thread_ts: string|null, ts: string, as: SlackIdentity|null}> */
     public function threadStarters(): array
     {
         return array_values(array_filter($this->posts, fn (array $post) => $post['thread_ts'] === null));
     }
 
-    /** @return array<int, array{channel: string, text: string, blocks: array<int, array<string, mixed>>, thread_ts: string|null, ts: string}> */
+    /** @return array<int, array{channel: string, text: string, blocks: array<int, array<string, mixed>>, thread_ts: string|null, ts: string, as: SlackIdentity|null}> */
     public function repliesIn(string $threadTs): array
     {
         return array_values(array_filter($this->posts, fn (array $post) => $post['thread_ts'] === $threadTs));
     }
 
-    /** @param  (callable(array{channel: string, text: string, blocks: array<int, array<string, mixed>>, thread_ts: string|null, ts: string}): bool)|null  $callback */
+    /** @param  (callable(array{channel: string, text: string, blocks: array<int, array<string, mixed>>, thread_ts: string|null, ts: string, as: SlackIdentity|null}): bool)|null  $callback */
     public function assertThreadStarted(?callable $callback = null): void
     {
         $matching = array_filter($this->threadStarters(), fn (array $post) => $callback === null || $callback($post));
@@ -114,7 +136,7 @@ final class FakeSlackClient implements SlackClient
         Assert::assertNotEmpty($matching, 'No matching Slack thread was started.');
     }
 
-    /** @param  (callable(array{channel: string, text: string, blocks: array<int, array<string, mixed>>, thread_ts: string|null, ts: string}): bool)|null  $callback */
+    /** @param  (callable(array{channel: string, text: string, blocks: array<int, array<string, mixed>>, thread_ts: string|null, ts: string, as: SlackIdentity|null}): bool)|null  $callback */
     public function assertRepliedInThread(string $threadTs, ?callable $callback = null): void
     {
         $matching = array_filter($this->repliesIn($threadTs), fn (array $post) => $callback === null || $callback($post));

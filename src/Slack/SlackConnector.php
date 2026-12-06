@@ -6,6 +6,7 @@ namespace Deinte\SupportChat\Slack;
 
 use Deinte\SupportChat\Exceptions\SlackException;
 use Deinte\SupportChat\Slack\Resources\ChatResource;
+use Deinte\SupportChat\Slack\Resources\ReactionsResource;
 use Deinte\SupportChat\Slack\Resources\UsersResource;
 use JsonException;
 use Saloon\Http\Auth\TokenAuthenticator;
@@ -60,6 +61,11 @@ class SlackConnector extends Connector
     public function chat(): ChatResource
     {
         return new ChatResource($this);
+    }
+
+    public function reactions(): ReactionsResource
+    {
+        return new ReactionsResource($this);
     }
 
     public function users(): UsersResource

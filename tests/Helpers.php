@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 use Deinte\SupportChat\Data\VisitorContext;
 use Deinte\SupportChat\Models\Conversation;
+use Deinte\SupportChat\Slack\HttpSlackClient;
+use Deinte\SupportChat\Slack\SlackConnector;
 use Deinte\SupportChat\SupportChat;
 use Deinte\SupportChat\Testing\FakeContextProvider;
 use Deinte\SupportChat\Testing\FakeSlackClient;
 use Illuminate\Testing\TestResponse;
+use Saloon\Http\Faking\MockClient;
 
 /*
 | Shared by the package tests. Each test file requires this; nothing here names
@@ -132,4 +135,15 @@ function scStart(string $body = 'Hello, I have a question'): Conversation
     scSend($body)->assertCreated();
 
     return Conversation::query()->latest('id')->firstOrFail();
+}
+
+/** The real client, talking to a mocked Slack. */
+function scSlackApi(MockClient $mock): HttpSlackClient
+{
+    config(['support-chat.slack.bot_token' => 'xoxb-test-token', 'support-chat.slack.timeout' => 3]);
+
+    $connector = SlackConnector::fromConfig()->withMockClient($mock);
+    app()->instance(SlackConnector::class, $connector);
+
+    return app(HttpSlackClient::class);
 }

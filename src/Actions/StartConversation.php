@@ -62,7 +62,7 @@ final class StartConversation
         $starter = $this->formatter->starter($conversation, $body);
 
         try {
-            $ref = $this->slack->postMessage((string) config('support-chat.slack.channel'), $starter['text'], $starter['blocks']);
+            $ref = $this->slack->postMessage((string) config('support-chat.slack.channel'), $starter['text'], $starter['blocks'], as: $starter['as']);
         } catch (SlackException $exception) {
             Log::warning('Support chat: could not start the Slack thread', [
                 'error' => $exception->error,
