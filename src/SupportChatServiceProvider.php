@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Deinte\SupportChat;
 
 use Deinte\SupportChat\Console\PruneConversations;
+use Deinte\SupportChat\Console\SweepVisitorPresence;
 use Deinte\SupportChat\Contracts\Availability;
 use Deinte\SupportChat\Contracts\ContextProvider;
 use Deinte\SupportChat\Contracts\InboundEmailDriver;
@@ -41,6 +42,7 @@ class SupportChatServiceProvider extends PackageServiceProvider
             ->discoversMigrations()
             ->runsMigrations()
             ->hasCommand(PruneConversations::class)
+            ->hasCommand(SweepVisitorPresence::class)
             ->hasInstallCommand(function (InstallCommand $command): void {
                 $command
                     ->publishConfigFile()
@@ -75,6 +77,10 @@ class SupportChatServiceProvider extends PackageServiceProvider
             $schedule->command('support-chat:prune')
                 ->daily()
                 ->when(fn (): bool => SupportChat::active());
+
+            $schedule->command('support-chat:presence')
+                ->everyMinute()
+                ->when(fn (): bool => SupportChat::active() && SupportChat::presenceEmoji() !== null);
         });
     }
 

@@ -46,6 +46,7 @@ return [
     'slack_closed' => 'Gesprek afgesloten. Het volgende bericht van de bezoeker start een nieuwe thread.',
     'slack_staff_reply' => ':name antwoordde buiten Slack:',
     'slack_identified' => 'De bezoeker logde in:',
+    'slack_via_mail_link' => 'Niet ingelogd: verstuurd via de link in de mail',
 
     // Opvolgmail.
     'mail_subject' => 'Nieuw antwoord van :name',

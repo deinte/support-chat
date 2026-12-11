@@ -2,6 +2,23 @@
 
 All notable changes to `deinte/support-chat` are documented in this file.
 
+## 2.4.0 - 2026-12-11
+
+- The mailed continue link reopens a chat that belongs to an account in a browser that is
+  not signed in to it (it opened a new, empty chat before). The link sets a
+  `support_chat_continue` cookie for `continue.link_days`; without it such a chat stays
+  closed to signed-out visitors, as before.
+- Visitor messages written that way are stored with `via_mail_link` (new column) and say
+  "Not signed in: sent through the link in the email" in Slack (copy key
+  `slack_via_mail_link`). They never change the account's email address.
+- Staff see who is still on the site: a 🟢 reaction (`slack.presence`) on the thread starter
+  while the widget checks in, taken off by the new `support-chat:presence` command
+  (scheduled every minute) once the visitor leaves or the chat closes.
+  `Conversation::visitorOnline()` and `SupportChat::onlineSeconds()` expose the same state
+  to the host. New column `presence_marked_at`; `SlackClient` gains `removeReaction()`.
+- Elements marked `data-support-chat-avoid` always lift the bubble, also when they are not
+  fixed or sticky (a composer at the foot of a full-height layout).
+
 ## 2.3.0 - 2026-12-11
 
 - A bot that is not in the support channel (`not_in_channel`) joins it through

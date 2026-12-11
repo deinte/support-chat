@@ -15,6 +15,9 @@ final class SupportChat
 {
     public const COOKIE = 'support_chat_visitor';
 
+    /** Set by the mailed continue link: the conversation it opened, by public id. */
+    public const CONTINUE_COOKIE = 'support_chat_continue';
+
     /** @var array<string, string> */
     private static array $hashes = [];
 
@@ -142,6 +145,27 @@ final class SupportChat
                 'conversation' => $conversationPublicId,
             ]);
         }
+    }
+
+    /**
+     * Seconds after the widget's last check-in that the visitor still counts as
+     * online for staff: the presence window, or the slowest poll when that is
+     * longer, plus a margin so a visitor on the page does not flicker off and on.
+     */
+    public static function onlineSeconds(): int
+    {
+        $presence = (int) config('support-chat.live.presence_seconds', 45);
+        $slowestPoll = (int) config('support-chat.timing.poll_max_seconds', 60);
+
+        return max(1, $presence, $slowestPoll) + 15;
+    }
+
+    /** The emoji (without colons) on the thread starter while the visitor is online; null when off. */
+    public static function presenceEmoji(): ?string
+    {
+        $emoji = config('support-chat.slack.presence');
+
+        return is_string($emoji) && $emoji !== '' ? trim($emoji, ':') : null;
     }
 
     public static function queue(): ?string

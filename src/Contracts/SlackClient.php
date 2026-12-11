@@ -29,6 +29,14 @@ interface SlackClient
     public function addReaction(string $channel, string $timestamp, string $emoji): void;
 
     /**
+     * Take the bot's own reaction off a message (reactions:write); removing one
+     * that is not there is not an error.
+     *
+     * @throws SlackException
+     */
+    public function removeReaction(string $channel, string $timestamp, string $emoji): void;
+
+    /**
      * Needs the users:read bot scope.
      *
      * @throws SlackException

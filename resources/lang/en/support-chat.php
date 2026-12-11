@@ -46,6 +46,7 @@ return [
     'slack_closed' => 'Conversation closed. The visitor\'s next message starts a new thread.',
     'slack_staff_reply' => ':name replied outside Slack:',
     'slack_identified' => 'The visitor signed in:',
+    'slack_via_mail_link' => 'Not signed in: sent through the link in the email',
 
     // Fallback mail.
     'mail_subject' => 'New reply from :name',

@@ -85,6 +85,10 @@ return [
             'seen' => 'eyes',
             'mailed' => 'email',
         ],
+        // Reaction on the thread's first message while the visitor is on the
+        // site (their widget checked in lately), so the channel shows who is
+        // still around (needs reactions:write). null leaves it out.
+        'presence' => 'large_green_circle',
     ],
 
     /*
@@ -201,6 +205,10 @@ return [
     | Bubble position in pixels. `pages` overrides the defaults where `routes`
     | (route-name patterns) or `paths` (path patterns) match, e.g.
     | ['routes' => ['checkout.*'], 'bottom' => 96, 'avoid' => ['.sticky-cta']].
+    | The bubble lifts above fixed or sticky elements matching `avoid`, and
+    | above any element marked `data-support-chat-avoid`, even one in the flow
+    | (a composer at the foot of a full-height layout): mark only bars that
+    | stay put, or the bubble moves along while the page scrolls.
     */
     'position' => [
         'side' => 20,

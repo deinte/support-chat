@@ -100,6 +100,9 @@ describe('who said what', function () {
 });
 
 describe('receipts', function () {
+    // The thread starter carries the presence mark ({@see PresenceTest}); these tests watch the replies.
+    beforeEach(fn () => config(['support-chat.slack.presence' => null]));
+
     it('marks replies the visitor read with eyes, each once', function () {
         $conversation = scStart();
         scSlackStaffReply($conversation, '1800000000.000101');

@@ -12,8 +12,9 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 /**
- * The signed link from the fallback mail. Valid: sets the visitor cookie and
- * opens the widget on `continue.redirect_to`. Expired, tampered or unknown:
+ * The signed link from the fallback mail. Valid: sets the visitor cookie (and
+ * remembers the link opened this chat) and opens the widget on
+ * `continue.redirect_to`. Expired, tampered or unknown:
  * the expired page (403), never a stack trace or a bare 404.
  */
 final class ContinueController
@@ -28,6 +29,8 @@ final class ContinueController
             return response()->view('support-chat::continue-expired', ['target' => SupportChat::continueTarget()], 403);
         }
 
-        return redirect()->to(SupportChat::continueTarget())->withCookie(VisitorCookie::for($model));
+        return redirect()->to(SupportChat::continueTarget())
+            ->withCookie(VisitorCookie::for($model))
+            ->withCookie(VisitorCookie::continued($model));
     }
 }

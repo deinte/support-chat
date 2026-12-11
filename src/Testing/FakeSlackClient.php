@@ -83,6 +83,18 @@ final class FakeSlackClient implements SlackClient
         $this->reactions[] = ['channel' => $channel, 'ts' => $timestamp, 'emoji' => $emoji];
     }
 
+    public function removeReaction(string $channel, string $timestamp, string $emoji): void
+    {
+        if ($this->failure !== null) {
+            throw new SlackException($this->failure);
+        }
+
+        $this->reactions = array_values(array_filter(
+            $this->reactions,
+            fn (array $reaction) => ! ($reaction['channel'] === $channel && $reaction['ts'] === $timestamp && $reaction['emoji'] === $emoji),
+        ));
+    }
+
     /** @return array<int, string> emoji names on one message, in order */
     public function reactionsOn(string $timestamp): array
     {

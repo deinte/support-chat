@@ -99,6 +99,7 @@ If your app adds CSRF exceptions by path, nothing is needed for them.
 | `slack.staff_names` | | `[]` | Slack user id => name stored with that person's replies; others are looked up with `users.info` |
 | `slack.staff_avatars` | | `[]` | Slack user id => picture URL stored with that person's replies; others come from `users.info` (`image_72`) |
 | `slack.staff_name_cache_seconds` | | `86400` | Cache of a `users.info` name lookup |
+| `slack.presence` | | `large_green_circle` | Reaction on the thread starter while the visitor is on the site; `null` leaves it out |
 | `contracts.*` | | see below | Implementations of the contracts |
 | `live.reply_window_seconds` | `SUPPORT_CHAT_REPLY_WINDOW` | `300` | Reply window for live chat |
 | `live.presence_seconds` | `SUPPORT_CHAT_PRESENCE_SECONDS` | `45` | A visitor whose widget polled this recently is "here" |
@@ -129,7 +130,7 @@ If your app adds CSRF exceptions by path, nothing is needed for them.
 | `copy` | | `[]` | Override any string of `resources/lang/*/support-chat.php` by key: widget, errors, Slack labels, mail and the expired page |
 | `quick_replies` | | `[]` | Suggested first questions |
 | `privacy_url` | | `null` | Link under the composer |
-| `position` | | `side 20, bottom 20, bottom_mobile 16` | Bubble offsets in px; `avoid` selectors of fixed bars to stay above; `pages` overrides per route or path |
+| `position` | | `side 20, bottom 20, bottom_mobile 16` | Bubble offsets in px; `avoid` selectors of fixed bars to stay above (elements marked `data-support-chat-avoid` always count, fixed or not); `pages` overrides per route or path |
 | `proactive.*` | | see below | Proactive teasers |
 | `theme` | | `[]` | `['primary' => '#4A1F3D']` becomes `--sc-primary: #4A1F3D` on the widget root |
 
@@ -247,6 +248,22 @@ widget shows that person's name and picture instead of the configured agent.
 The mailed continue link is signed for the host the conversation started on
 (`context.origin`), so apps serving several domains send visitors back to their own site.
 
+A chat that belongs to an account normally only opens for that signed-in account: signing
+out on a shared device must not leave it in the bubble. The continue link proves access to
+the chat's mailbox, so it also reopens such a chat in a browser that is not signed in (for
+`continue.link_days`). Messages written that way are stored with `via_mail_link` and carry
+"Not signed in: sent through the link in the email" above them in Slack, and they never
+change the account's email address.
+
+### Is the visitor still there?
+
+While the visitor's widget checks in (`Conversation::visitorOnline()`, within
+`SupportChat::onlineSeconds()`: the presence window or the slowest poll, plus 15 seconds),
+the thread's first message carries the `slack.presence` reaction (🟢), so the channel shows
+who is still around without opening a thread. The `support-chat:presence` command, scheduled
+every minute by the package, takes it off once they leave or the chat closes. Needs
+`reactions:write`.
+
 ## Proactive triggers
 
 ```php
@@ -333,7 +350,7 @@ oauth_config:
       - channels:history      # receive message events in a public channel
       - channels:join         # join the public channel by itself when it was not invited
       - groups:history        # only needed for a private channel
-      - reactions:write       # mark replies the visitor read (👀) or got by mail (📧)
+      - reactions:write       # mark replies read (👀) or mailed (📧), and visitors online (🟢)
       - users:read            # Slack presence, staff reply names and pictures
 settings:
   event_subscriptions:
@@ -357,7 +374,8 @@ and the chat works the same without it (a notice is logged once a day):
   name and picture. Without it everything is posted as the bot.
 - `reactions:write`: staff replies get a reaction once they reach the visitor: 👀 when
   the visitor read them in the chat, 📧 when they went out by mail. Change or switch off
-  the emoji in `slack.receipts`.
+  the emoji in `slack.receipts`. The thread starter carries 🟢 while the visitor is on the
+  site (`slack.presence`).
 - `channels:join`: when the bot is not a member of a public channel (never invited, or
   removed), it joins it and posts again instead of failing with `not_in_channel`. A
   private channel still needs `/invite`.

@@ -15,6 +15,9 @@ use Illuminate\Http\Request;
  * visitors, else by the visitor cookie. An identified visitor without one
  * claims the anonymous conversation their cookie points to, and staff hear
  * about it in the thread.
+ *
+ * A chat that belongs to an account only opens for a signed-out visitor
+ * through the mailed continue link; {@see self::viaMailLink()} tells staff.
  */
 final class ResolveConversation
 {
@@ -26,9 +29,15 @@ final class ResolveConversation
         if (! $context->identified()) {
             // A chat claimed by an account stays with it: signing out on a shared
             // device must not leave that account's chat behind in the bubble.
+            // Only the mailed link, which proves access to the chat's mailbox, opens it.
+            $continued = $request->cookie(SupportChat::CONTINUE_COOKIE);
+            $continued = is_string($continued) && $continued !== '' ? $continued : null;
+
             return $token === null ? null : Conversation::query()
                 ->where('visitor_token', $token)
-                ->whereNull('user_id')
+                ->where(fn ($query) => $query
+                    ->whereNull('user_id')
+                    ->when($continued, fn ($query, string $publicId) => $query->orWhere('public_id', $publicId)))
                 ->notClosed()
                 ->first();
         }
@@ -85,5 +94,14 @@ final class ResolveConversation
         if ($claimed === 1) {
             AnnounceIdentifiedVisitor::dispatch($conversation->id);
         }
+    }
+
+    /**
+     * The visitor writes in a chat that belongs to an account without being
+     * signed in to it: only possible through the mailed continue link.
+     */
+    public static function viaMailLink(Conversation $conversation, VisitorContext $context): bool
+    {
+        return $conversation->user_id !== null && ! $context->identified();
     }
 }

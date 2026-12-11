@@ -16,7 +16,8 @@ final class EmailController
 {
     public function __invoke(StoreEmailRequest $request, ContextProvider $contexts, ResolveConversation $resolve, RecordVisitorEmail $recordEmail): JsonResponse
     {
-        $conversation = $resolve->execute($request, $contexts->resolve($request));
+        $context = $contexts->resolve($request);
+        $conversation = $resolve->execute($request, $context);
 
         if ($conversation === null) {
             return response()->json([
@@ -25,7 +26,10 @@ final class EmailController
             ], 422);
         }
 
-        $recordEmail->execute($conversation, (string) $request->input('email'));
+        // The account's own address stays: a signed-out visitor cannot change it.
+        if (! ResolveConversation::viaMailLink($conversation, $context)) {
+            $recordEmail->execute($conversation, (string) $request->input('email'));
+        }
 
         return response()->json(['conversation' => Payload::conversation($conversation)]);
     }

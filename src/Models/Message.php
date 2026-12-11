@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $author_name that user's name when the reply arrived
  * @property string|null $author_avatar that user's profile picture URL when the reply arrived
  * @property CarbonInterface|null $notified_at
+ * @property bool $via_mail_link a visitor message written through the mailed link, not signed in to the account that owns the chat
  * @property CarbonInterface $created_at
  * @property CarbonInterface $updated_at
  */
@@ -33,6 +34,7 @@ class Message extends Model
         return [
             'author' => MessageAuthor::class,
             'notified_at' => 'datetime',
+            'via_mail_link' => 'boolean',
         ];
     }
 

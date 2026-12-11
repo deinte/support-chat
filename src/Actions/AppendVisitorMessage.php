@@ -22,10 +22,14 @@ final class AppendVisitorMessage
         private readonly ThreadFormatter $formatter,
     ) {}
 
-    /** @throws SlackException */
-    public function execute(Conversation $conversation, string $body): Message
+    /**
+     * @param  bool  $viaMailLink  written through the mailed link without signing in to the account that owns the chat
+     *
+     * @throws SlackException
+     */
+    public function execute(Conversation $conversation, string $body, bool $viaMailLink = false): Message
     {
-        $reply = $this->formatter->reply($conversation, $body);
+        $reply = $this->formatter->reply($conversation, $body, $viaMailLink);
 
         try {
             $ref = $this->slack->postMessage(
@@ -48,11 +52,12 @@ final class AppendVisitorMessage
             throw $exception;
         }
 
-        return DB::transaction(function () use ($conversation, $ref, $body): Message {
+        return DB::transaction(function () use ($conversation, $ref, $body, $viaMailLink): Message {
             $message = $conversation->messages()->create([
                 'author' => MessageAuthor::Visitor,
                 'body' => $body,
                 'slack_ts' => $ref->ts,
+                'via_mail_link' => $viaMailLink,
             ]);
 
             $conversation->update([

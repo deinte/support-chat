@@ -60,12 +60,23 @@ final class ThreadFormatter
         ];
     }
 
-    /** @return array{text: string, blocks: array<int, array<string, mixed>>, as: SlackIdentity} */
-    public function reply(Conversation $conversation, string $body): array
+    /**
+     * A later visitor message. One written through the mailed link without
+     * signing in to the account that owns the chat says so above the text.
+     *
+     * @return array{text: string, blocks: array<int, array<string, mixed>>, as: SlackIdentity}
+     */
+    public function reply(Conversation $conversation, string $body, bool $viaMailLink = false): array
     {
+        $blocks = [$this->messageBlock($body)];
+
+        if ($viaMailLink) {
+            array_unshift($blocks, ['type' => 'context', 'elements' => [['type' => 'plain_text', 'text' => SupportChat::text('slack_via_mail_link'), 'emoji' => true]]]);
+        }
+
         return [
             'text' => Mrkdwn::escape($body),
-            'blocks' => [$this->messageBlock($body)],
+            'blocks' => $blocks,
             'as' => $this->visitor($conversation),
         ];
     }

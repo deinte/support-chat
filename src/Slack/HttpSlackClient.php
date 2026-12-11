@@ -93,6 +93,17 @@ final class HttpSlackClient implements SlackClient
         }
     }
 
+    public function removeReaction(string $channel, string $timestamp, string $emoji): void
+    {
+        try {
+            $this->call(fn () => $this->slack->reactions()->remove($channel, $timestamp, $emoji));
+        } catch (SlackException $exception) {
+            if ($exception->error !== 'no_reaction') {
+                throw $exception;
+            }
+        }
+    }
+
     public function presence(string $userId): SlackPresence
     {
         return $this->call(fn () => $this->slack->users()->presence($userId));

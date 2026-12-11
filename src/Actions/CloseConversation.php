@@ -7,6 +7,7 @@ namespace Deinte\SupportChat\Actions;
 use Deinte\SupportChat\Contracts\SlackClient;
 use Deinte\SupportChat\Enums\ConversationStatus;
 use Deinte\SupportChat\Exceptions\SlackException;
+use Deinte\SupportChat\Jobs\ShowVisitorPresenceInSlack;
 use Deinte\SupportChat\Models\Conversation;
 use Deinte\SupportChat\Slack\ThreadFormatter;
 use Deinte\SupportChat\SupportChat;
@@ -27,6 +28,8 @@ final class CloseConversation
         }
 
         $conversation->update(['status' => ConversationStatus::Closed, 'closed_at' => now()]);
+
+        ShowVisitorPresenceInSlack::offline($conversation);
 
         SupportChat::nudge($conversation->public_id);
 

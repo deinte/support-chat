@@ -72,9 +72,12 @@ final class MessageController
             if ($conversation === null) {
                 $message = $start->execute($context, $body, $email, $request->pageUrl(), $request->userAgent(), $request->getSchemeAndHttpHost());
             } else {
-                $message = $append->execute($conversation, $body);
+                $viaMailLink = ResolveConversation::viaMailLink($conversation, $context);
 
-                if ($email !== null && $context->email === null) {
+                $message = $append->execute($conversation, $body, $viaMailLink);
+
+                // The account's own address stays: a signed-out visitor cannot change it.
+                if ($email !== null && $context->email === null && ! $viaMailLink) {
                     $recordEmail->execute($conversation, $email);
                 }
             }

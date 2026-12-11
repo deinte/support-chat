@@ -7,6 +7,8 @@ namespace Deinte\SupportChat\Models;
 use Carbon\CarbonInterface;
 use Deinte\SupportChat\Enums\ConversationStatus;
 use Deinte\SupportChat\Enums\MessageAuthor;
+use Deinte\SupportChat\Jobs\ShowVisitorPresenceInSlack;
+use Deinte\SupportChat\SupportChat;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -25,6 +27,7 @@ use Illuminate\Support\Str;
  * @property string|null $slack_thread_ts
  * @property array<string, mixed>|null $context
  * @property CarbonInterface|null $last_seen_at
+ * @property CarbonInterface|null $presence_marked_at when the online reaction went on the Slack thread
  * @property CarbonInterface|null $visitor_last_read_at
  * @property CarbonInterface|null $last_visitor_message_at
  * @property CarbonInterface|null $last_staff_message_at
@@ -46,6 +49,13 @@ class Conversation extends Model
             $conversation->public_id ??= (string) Str::ulid();
             $conversation->visitor_token ??= Str::random(64);
         });
+
+        // Every check-in of the widget lands in last_seen_at: show staff the visitor is here.
+        static::saved(function (Conversation $conversation): void {
+            if ($conversation->wasRecentlyCreated || $conversation->wasChanged('last_seen_at')) {
+                ShowVisitorPresenceInSlack::online($conversation);
+            }
+        });
     }
 
     protected function casts(): array
@@ -54,6 +64,7 @@ class Conversation extends Model
             'status' => ConversationStatus::class,
             'context' => 'array',
             'last_seen_at' => 'datetime',
+            'presence_marked_at' => 'datetime',
             'visitor_last_read_at' => 'datetime',
             'last_visitor_message_at' => 'datetime',
             'last_staff_message_at' => 'datetime',
@@ -99,6 +110,13 @@ class Conversation extends Model
         $query->where('created_at', '<', $cutoff)
             ->where(fn (Builder $q) => $q->whereNull('last_visitor_message_at')->orWhere('last_visitor_message_at', '<', $cutoff))
             ->where(fn (Builder $q) => $q->whereNull('last_staff_message_at')->orWhere('last_staff_message_at', '<', $cutoff));
+    }
+
+    /** The widget checked in within {@see SupportChat::onlineSeconds()}: the visitor is on the site. */
+    public function visitorOnline(): bool
+    {
+        return $this->last_seen_at !== null
+            && $this->last_seen_at->diffInSeconds(now()) <= SupportChat::onlineSeconds();
     }
 
     /** Record a widget poll without counting it as activity. */

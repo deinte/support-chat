@@ -190,7 +190,8 @@
                 side: number(position.side, 20),
                 bottom: number(position.bottom, 20),
                 bottomMobile: number(position.bottom_mobile, 16),
-                avoid: list(position.avoid).filter((selector) => typeof selector === 'string' && selector.trim() !== ''),
+                // [data-support-chat-avoid] always counts, so a page can mark its own bar.
+                avoid: [...new Set(['[data-support-chat-avoid]', ...list(position.avoid).filter((selector) => typeof selector === 'string' && selector.trim() !== '')])],
             },
             proactive: {
                 sessionMax: number(proactive.session_max, 1),
@@ -757,7 +758,7 @@
                 const rect = node.getBoundingClientRect();
                 if (rect.width < 1 || rect.height < 1 || rect.right <= bubble.left || rect.left >= bubble.right) continue;
                 const style = window.getComputedStyle(node);
-                if (style.visibility === 'hidden' || Number(style.opacity) === 0 || !pinned(node)) continue;
+                if (style.visibility === 'hidden' || Number(style.opacity) === 0 || !(marked(node) || pinned(node))) continue;
                 rects.push(rect);
             }
         }
@@ -784,8 +785,15 @@
         }
     }
 
-    // Only fixed or sticky elements are avoided: an in-flow match scrolls past the corner,
-    // and lifting for it would make the bubble jump while the page scrolls.
+    // A page marks a bar with data-support-chat-avoid when it stays put without being
+    // fixed or sticky, such as a composer at the foot of a full-height layout whose
+    // content scrolls inside it. Marked elements are always avoided.
+    function marked(node) {
+        return node.hasAttribute('data-support-chat-avoid');
+    }
+
+    // Other matches only count when fixed or sticky: an in-flow match scrolls past the
+    // corner, and lifting for it would make the bubble jump while the page scrolls.
     function pinned(node) {
         for (let current = node; current && current !== document.body; current = current.parentElement) {
             const position = window.getComputedStyle(current).position;
@@ -1328,7 +1336,7 @@
     function tick() {
         if (!S.root || !S.root.isConnected) mount();
         if (!S.el || S.root.hidden) return;
-        if (S.cfg.position.avoid.length) place();
+        place();
         if (S.open && awaitingSince() !== null) renderNotice();
         proactiveTick();
     }
