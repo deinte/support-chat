@@ -96,3 +96,13 @@ it('marks the thread only once the new chat is committed', function () {
     expect($reactionsInside)->toBe([])
         ->and($this->slack->reactionsOn($conversation->slack_thread_ts))->toBe(['large_green_circle']);
 });
+
+it('marks the thread with the default emoji when a published config has no presence key', function () {
+    $slack = config('support-chat.slack');
+    unset($slack['presence']);
+    config(['support-chat.slack' => $slack]);
+
+    $conversation = scStart();
+
+    expect($this->slack->reactionsOn($conversation->slack_thread_ts))->toBe(['large_green_circle']);
+});

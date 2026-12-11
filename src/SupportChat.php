@@ -171,10 +171,15 @@ final class SupportChat
         return max(1, $presence, $slowestPoll) + 15;
     }
 
-    /** The emoji (without colons) on the thread starter while the visitor is online; null when off. */
+    /**
+     * The emoji (without colons) on the thread starter while the visitor is
+     * online; null when switched off. A host config published before 2.4 has no
+     * `slack.presence` key (its `slack` array replaces the package's), so a
+     * missing key means the default, and only an explicit null switches it off.
+     */
     public static function presenceEmoji(): ?string
     {
-        $emoji = config('support-chat.slack.presence');
+        $emoji = config('support-chat.slack.presence', 'large_green_circle');
 
         return is_string($emoji) && $emoji !== '' ? trim($emoji, ':') : null;
     }

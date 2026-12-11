@@ -2,6 +2,12 @@
 
 All notable changes to `deinte/support-chat` are documented in this file.
 
+## 2.5.3 - 2026-12-11
+
+- A host config published before 2.4 has no `slack.presence` key, and its `slack` array
+  replaces the package's, so the 🟢 presence reaction was off there. A missing key now
+  means the default (`large_green_circle`); only an explicit `null` switches it off.
+
 ## 2.5.2 - 2026-12-11
 
 - The 🟢 presence reaction is queued after the transaction that starts a chat commits. A
