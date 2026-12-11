@@ -97,11 +97,18 @@ final class ThreadFormatter
     }
 
     /**
-     * An https URL of the visitor's initials picture, or null: anonymous, the
-     * pictures switched off, no GD, or a URL Slack could not fetch.
+     * The visitor's own profile picture (from the context provider, https only),
+     * else an https URL of their initials picture, or null: anonymous, the
+     * initials switched off, no GD, or a URL Slack could not fetch.
      */
     private function visitorAvatar(Conversation $conversation): ?string
     {
+        $photo = ((array) $conversation->context)['avatar_url'] ?? null;
+
+        if (is_string($photo) && str_starts_with($photo, 'https://')) {
+            return $photo;
+        }
+
         if (! config('support-chat.slack.visitor_avatars', true) || ! InitialsAvatar::canRender()) {
             return null;
         }

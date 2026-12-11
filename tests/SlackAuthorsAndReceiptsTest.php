@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Deinte\SupportChat\Actions\SendStaffReply;
 use Deinte\SupportChat\Contracts\ReplyNotifier;
+use Deinte\SupportChat\Data\VisitorContext;
 use Deinte\SupportChat\Enums\ReplyReceipt;
 use Deinte\SupportChat\Exceptions\SlackException;
 use Deinte\SupportChat\Jobs\MarkRepliesInSlack;
@@ -20,7 +21,7 @@ use Saloon\Http\Faking\MockResponse;
 
 beforeEach(function () {
     Mail::fake();
-    [$this->slack] = supportChat();
+    [$this->slack, $this->contexts] = supportChat();
 });
 
 /** A staff reply in the thread, as if it came from Slack. */
@@ -42,6 +43,38 @@ describe('who said what', function () {
             ->and($starter['as']->iconEmoji)->toBe(':bust_in_silhouette:')
             ->and($reply['thread_ts'])->toBe($starter['ts'])
             ->and($reply['as']->username)->toBe('Marie Peeters (visitor)');
+    });
+
+    it('shows a signed-in visitor with their own profile picture', function () {
+        $this->contexts->actingAs(new VisitorContext(userId: '7', name: 'Marie Peeters', avatarUrl: 'https://cdn.example.com/marie.jpg'));
+
+        $conversation = scStart('First question');
+        scSend('Second question')->assertCreated();
+
+        [$starter, $reply] = $this->slack->posts;
+
+        expect($conversation->context['avatar_url'])->toBe('https://cdn.example.com/marie.jpg')
+            ->and($starter['as']->iconUrl)->toBe('https://cdn.example.com/marie.jpg')
+            ->and($starter['as']->iconEmoji)->toBeNull()
+            ->and($reply['as']->iconUrl)->toBe('https://cdn.example.com/marie.jpg');
+    });
+
+    it('keeps the profile picture a visitor brings when signing in mid-chat', function () {
+        $conversation = scStart('First question');
+        $this->contexts->actingAs(new VisitorContext(userId: '7', name: 'Marie Peeters', avatarUrl: 'https://cdn.example.com/marie.jpg'));
+
+        scSend('Signed in now', cookie: $conversation->visitor_token)->assertCreated();
+
+        expect($conversation->fresh()->context['avatar_url'])->toBe('https://cdn.example.com/marie.jpg')
+            ->and(end($this->slack->posts)['as']->iconUrl)->toBe('https://cdn.example.com/marie.jpg');
+    });
+
+    it('ignores a profile picture Slack could not fetch', function () {
+        $this->contexts->actingAs(new VisitorContext(userId: '7', name: 'Marie Peeters', avatarUrl: 'http://localhost/marie.jpg'));
+
+        scStart('First question');
+
+        expect($this->slack->posts[0]['as']->iconUrl)->not->toBe('http://localhost/marie.jpg');
     });
 
     it('falls back to the email when the visitor has no name', function () {

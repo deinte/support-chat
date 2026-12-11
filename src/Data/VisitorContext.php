@@ -19,6 +19,8 @@ final readonly class VisitorContext
         public ?string $email = null,
         public array $facts = [],
         public ?string $adminUrl = null,
+        /** The visitor's profile picture; shown on their messages in Slack when it is an https URL. */
+        public ?string $avatarUrl = null,
     ) {}
 
     public function identified(): bool

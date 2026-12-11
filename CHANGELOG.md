@@ -2,6 +2,13 @@
 
 All notable changes to `deinte/support-chat` are documented in this file.
 
+## 2.5.0 - 2026-12-11
+
+- A signed-in visitor's own profile picture shows on their messages in Slack: the context
+  provider passes it as `VisitorContext::$avatarUrl` (https only, stored in the
+  conversation context as `avatar_url`, also when they sign in mid-chat). Without one the
+  initials picture or `slack.visitor_icon` is used, as before.
+
 ## 2.4.0 - 2026-12-11
 
 - The mailed continue link reopens a chat that belongs to an account in a browser that is

@@ -49,6 +49,7 @@ final class StartConversation
                 'page_url' => $pageUrl,
                 'facts' => $context->facts,
                 'admin_url' => $context->adminUrl,
+                'avatar_url' => $context->avatarUrl,
                 'user_agent' => UserAgent::family($userAgent),
                 'locale' => app()->getLocale(),
                 // Scheme and host the visitor wrote from, so the mailed continue link

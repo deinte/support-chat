@@ -88,6 +88,7 @@ final class ResolveConversation
                     ...$existing,
                     'facts' => [...(array) ($existing['facts'] ?? []), ...$context->facts],
                     'admin_url' => $context->adminUrl ?? ($existing['admin_url'] ?? null),
+                    'avatar_url' => $context->avatarUrl ?? ($existing['avatar_url'] ?? null),
                 ], fn ($value) => $value !== null && $value !== [])),
             ]);
 
