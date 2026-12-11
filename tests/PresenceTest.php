@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Deinte\SupportChat\Actions\CloseConversation;
 use Deinte\SupportChat\SupportChat;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
 beforeEach(function () {
@@ -80,4 +81,18 @@ it('sweeps every minute', function () {
 
     expect($events)->toHaveCount(1)
         ->and($events->first()->expression)->toBe('* * * * *');
+});
+
+it('marks the thread only once the new chat is committed', function () {
+    $reactionsInside = null;
+
+    $conversation = DB::transaction(function () use (&$reactionsInside) {
+        $conversation = scStart();
+        $reactionsInside = $this->slack->reactionsOn($conversation->slack_thread_ts);
+
+        return $conversation;
+    });
+
+    expect($reactionsInside)->toBe([])
+        ->and($this->slack->reactionsOn($conversation->slack_thread_ts))->toBe(['large_green_circle']);
 });

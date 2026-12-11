@@ -68,8 +68,10 @@ final class ShowVisitorPresenceInSlack implements ShouldQueue
         $conversation->presence_marked_at = $markedAt;
         $conversation->syncOriginalAttribute('presence_marked_at');
 
+        // After commit: a chat starts inside a transaction, and a worker that ran
+        // before it committed would find no conversation and drop the mark.
         if ($changed === 1) {
-            self::dispatch($conversation->id, $online);
+            self::dispatch($conversation->id, $online)->afterCommit();
         }
     }
 

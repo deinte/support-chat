@@ -2,6 +2,11 @@
 
 All notable changes to `deinte/support-chat` are documented in this file.
 
+## 2.5.2 - 2026-12-11
+
+- The 🟢 presence reaction is queued after the transaction that starts a chat commits. A
+  worker that picked it up earlier found no conversation and dropped the mark for good.
+
 ## 2.5.1 - 2026-12-11
 
 - A broadcaster that fails (Reverb or Pusher down, wrong keys) is now reported through the
