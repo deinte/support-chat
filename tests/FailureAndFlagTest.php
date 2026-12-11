@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use Deinte\SupportChat\Exceptions\SlackException;
 use Deinte\SupportChat\Models\Conversation;
 use Deinte\SupportChat\Models\Message;
 use Deinte\SupportChat\SupportChat;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
@@ -38,6 +40,24 @@ it('answers 502 and keeps nothing when Slack fails on the first message', functi
             && ! str_contains($logged, 'xoxb-test-token');
     })->once();
 });
+
+it('reports a Slack setup problem so it does not go unnoticed', function (string $error) {
+    Exceptions::fake();
+    $this->slack->failWith($error);
+
+    scSend('Hallo')->assertStatus(502);
+
+    Exceptions::assertReported(fn (SlackException $exception) => $exception->error === $error);
+})->with(['not_in_channel', 'channel_not_found', 'invalid_auth', 'token_revoked']);
+
+it('only logs a passing Slack hiccup', function (string $error) {
+    Exceptions::fake();
+    $this->slack->failWith($error);
+
+    scSend('Hallo')->assertStatus(502);
+
+    Exceptions::assertNothingReported();
+})->with(['ratelimited', 'timeout', 'http_503']);
 
 it('answers 502 and keeps nothing when Slack fails on a later message', function () {
     $conversation = scStart();

@@ -69,6 +69,10 @@ final class StartConversation
                 'conversation' => $conversation->public_id,
             ]);
 
+            if ($exception->isSetupProblem()) {
+                report($exception);
+            }
+
             throw $exception;
         }
 

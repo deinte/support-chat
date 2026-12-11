@@ -331,6 +331,7 @@ oauth_config:
       - chat:write            # post thread starters and visitor messages
       - chat:write.customize  # post visitor messages under the visitor's name
       - channels:history      # receive message events in a public channel
+      - channels:join         # join the public channel by itself when it was not invited
       - groups:history        # only needed for a private channel
       - reactions:write       # mark replies the visitor read (👀) or got by mail (📧)
       - users:read            # Slack presence, staff reply names and pictures
@@ -357,6 +358,9 @@ and the chat works the same without it (a notice is logged once a day):
 - `reactions:write`: staff replies get a reaction once they reach the visitor: 👀 when
   the visitor read them in the chat, 📧 when they went out by mail. Change or switch off
   the emoji in `slack.receipts`.
+- `channels:join`: when the bot is not a member of a public channel (never invited, or
+  removed), it joins it and posts again instead of failing with `not_in_channel`. A
+  private channel still needs `/invite`.
 - `users:read`: needed by `SlackPresenceAvailability` (`users.getPresence`). Each staff
   reply is also stored with the replier's name and picture from `users.info`
   (`author_name`, `author_avatar`). Without it the name stays empty unless
@@ -368,7 +372,8 @@ and the chat works the same without it (a notice is logged once a day):
    manifest**, pick the workspace and paste the manifest (with your own domain in
    `request_url`; leave it for step 5 if the app is not deployed yet).
 2. Create or pick a channel, e.g. `#support`, and invite the bot: `/invite @Support Chat`.
-   Copy the channel id (channel details → bottom of the About tab, `C…`).
+   Copy the channel id (channel details → bottom of the About tab, `C…`). With the
+   `channels:join` scope a public channel needs no invite: the bot joins on its first post.
 3. **Install to Workspace**. Copy the **Bot User OAuth Token** (`xoxb-…`, under OAuth &
    Permissions) and the **Signing Secret** (under Basic Information).
 4. Set the environment and enable the feature:

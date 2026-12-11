@@ -30,7 +30,7 @@ final class HttpSlackClient implements SlackClient
         $message = new PostMessageData($channel, $text, $blocks, $threadTs, $as);
 
         try {
-            return $this->call(fn () => $this->slack->chat()->postMessage($message));
+            return $this->post($message);
         } catch (SlackException $exception) {
             // Without chat:write.customize the message still goes out, as the bot.
             if ($as === null || $exception->error !== 'missing_scope') {
@@ -41,8 +41,45 @@ final class HttpSlackClient implements SlackClient
                 Log::notice('Support chat: add the chat:write.customize bot scope to show who wrote each message in Slack');
             }
 
-            return $this->call(fn () => $this->slack->chat()->postMessage($message->withoutIdentity()));
+            return $this->post($message->withoutIdentity());
         }
+    }
+
+    /**
+     * A bot that was never invited (or was removed from) the channel joins it and
+     * posts again, so the chat keeps working without anyone running /invite. That
+     * needs the channels:join scope and a public channel; otherwise the original
+     * `not_in_channel` stands.
+     */
+    private function post(PostMessageData $message): SlackMessageRef
+    {
+        try {
+            return $this->call(fn () => $this->slack->chat()->postMessage($message));
+        } catch (SlackException $exception) {
+            if ($exception->error !== 'not_in_channel' || ! $this->join($message->channel)) {
+                throw $exception;
+            }
+
+            return $this->call(fn () => $this->slack->chat()->postMessage($message));
+        }
+    }
+
+    private function join(string $channel): bool
+    {
+        try {
+            $this->call(fn () => $this->slack->conversations()->join($channel));
+        } catch (SlackException $exception) {
+            Log::warning('Support chat: the bot is not in the Slack channel and could not join it; invite it with /invite', [
+                'channel' => $channel,
+                'error' => $exception->error,
+            ]);
+
+            return false;
+        }
+
+        Log::notice('Support chat: the bot joined the Slack channel it was not in', ['channel' => $channel]);
+
+        return true;
     }
 
     public function addReaction(string $channel, string $timestamp, string $emoji): void

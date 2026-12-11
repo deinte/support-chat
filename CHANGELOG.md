@@ -2,6 +2,17 @@
 
 All notable changes to `deinte/support-chat` are documented in this file.
 
+## 2.3.0 - 2026-12-11
+
+- A bot that is not in the support channel (`not_in_channel`) joins it through
+  `conversations.join` and posts again, so a missing `/invite` no longer drops visitor
+  messages. Needs the new optional `channels:join` scope and a public channel.
+- Slack errors that only a setup change fixes (`not_in_channel`, `channel_not_found`,
+  `invalid_auth`, `token_revoked`, `missing_scope`, …) are now reported through the
+  exception handler instead of only logged as a warning, so error tracking alerts on
+  them. Passing failures (`ratelimited`, timeouts, 5xx) stay warnings.
+  `SlackException::isSetupProblem()` tells the two apart.
+
 ## 2.2.0 - 2026-12-06
 
 - The widget says "also emailed" under a staff reply that went out by mail: messages in

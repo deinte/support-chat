@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Deinte\SupportChat\Enums\SlackPresence;
 use Deinte\SupportChat\Exceptions\SlackException;
 use Deinte\SupportChat\Slack\Requests\Chat\PostMessageRequest;
+use Deinte\SupportChat\Slack\Requests\Conversations\JoinConversationRequest;
 use Deinte\SupportChat\Slack\Requests\Users\GetUserInfoRequest;
 use Deinte\SupportChat\Slack\Requests\Users\GetUserPresenceRequest;
 use Saloon\Exceptions\Request\FatalRequestException;
@@ -90,3 +91,33 @@ it('reads a name and an https profile picture from users.info', function () {
         ->and($user->name())->toBe('Samuel Jones')
         ->and($user->avatar)->toBe('https://avatars.slack-edge.com/sam_48.png');
 });
+
+it('joins the channel and posts again when the bot is not in it', function () {
+    $mock = new MockClient([
+        MockResponse::make(['ok' => false, 'error' => 'not_in_channel']),
+        MockResponse::make(['ok' => true, 'channel' => ['id' => 'C0SUPPORT']]),
+        MockResponse::make(['ok' => true, 'channel' => 'C0SUPPORT', 'ts' => '1800000000.000300']),
+    ]);
+
+    $ref = scSlackApi($mock)->postMessage('C0SUPPORT', 'Hi');
+
+    expect($ref->ts)->toBe('1800000000.000300');
+    $mock->assertSentCount(2, PostMessageRequest::class);
+    $mock->assertSent(fn (JoinConversationRequest $request, $response) => $response->getPendingRequest()->getUrl() === 'https://slack.com/api/conversations.join'
+        && $response->getPendingRequest()->body()->all() === ['channel' => 'C0SUPPORT']);
+});
+
+it('keeps not_in_channel when the bot cannot join the channel itself', function (string $joinError) {
+    $mock = new MockClient([
+        MockResponse::make(['ok' => false, 'error' => 'not_in_channel']),
+        MockResponse::make(['ok' => false, 'error' => $joinError]),
+    ]);
+
+    expect(fn () => scSlackApi($mock)->postMessage('C0SUPPORT', 'Hi'))
+        ->toThrow(fn (SlackException $exception) => expect($exception->error)->toBe('not_in_channel'));
+
+    $mock->assertSentCount(1, PostMessageRequest::class);
+})->with([
+    'no channels:join scope' => 'missing_scope',
+    'private channel' => 'method_not_supported_for_channel_type',
+]);

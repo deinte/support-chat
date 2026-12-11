@@ -63,6 +63,10 @@ final class SendStaffReply
                 'conversation' => $conversation->public_id,
             ]);
 
+            if ($exception->isSetupProblem()) {
+                report($exception);
+            }
+
             return null;
         }
     }
