@@ -7,6 +7,7 @@ namespace Deinte\SupportChat;
 use Deinte\SupportChat\Contracts\Availability;
 use Deinte\SupportChat\Enums\AvailabilityStatus;
 use Deinte\SupportChat\Events\ConversationUpdated;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -126,10 +127,15 @@ final class SupportChat
         return url($target.(str_contains($target, '?') ? '&' : '?').'support-chat=open');
     }
 
+    /** Report a failing broadcaster at most this often; every failure is still logged. */
+    public const BROADCAST_REPORT_SECONDS = 3600;
+
     /**
      * Tells the visitor's open widget to fetch now, when broadcasting is on. Best
      * effort: a websocket server that is down must never lose a reply, the
-     * widget's poll picks it up instead.
+     * widget's poll picks it up instead. A failure is logged every time and
+     * reported (once an hour) so error tracking alerts: until the websocket
+     * server is fixed, replies only arrive by polling.
      */
     public static function nudge(string $conversationPublicId): void
     {
@@ -144,6 +150,11 @@ final class SupportChat
                 'error' => $exception->getMessage(),
                 'conversation' => $conversationPublicId,
             ]);
+
+            // Without a working cache, report every failure rather than none.
+            if (rescue(fn () => Cache::add('support-chat:broadcast-failed', true, self::BROADCAST_REPORT_SECONDS), true, false)) {
+                report($exception);
+            }
         }
     }
 

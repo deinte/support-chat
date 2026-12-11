@@ -2,6 +2,13 @@
 
 All notable changes to `deinte/support-chat` are documented in this file.
 
+## 2.5.1 - 2026-12-11
+
+- A broadcaster that fails (Reverb or Pusher down, wrong keys) is now reported through the
+  exception handler at most once an hour (`SupportChat::BROADCAST_REPORT_SECONDS`), so
+  error tracking alerts; every failure is still logged as a warning. Replies keep arriving
+  by polling meanwhile.
+
 ## 2.5.0 - 2026-12-11
 
 - A signed-in visitor's own profile picture shows on their messages in Slack: the context

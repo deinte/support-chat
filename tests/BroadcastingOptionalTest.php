@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use Deinte\SupportChat\Events\ConversationUpdated;
+use Deinte\SupportChat\SupportChat;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
@@ -62,4 +64,24 @@ it('still delivers the reply when broadcasting is on but the broadcaster is down
 
     expect($conversation->messages()->where('author', 'staff')->sole()->body)->toBe('Answer');
     Log::shouldHaveReceived('warning')->withArgs(fn (string $message) => str_contains($message, 'could not broadcast'))->once();
+});
+
+it('reports a broadcaster that is down once an hour, so error tracking alerts', function () {
+    config([
+        'support-chat.broadcast.enabled' => true,
+        'broadcasting.default' => 'missing',
+    ]);
+    Exceptions::fake();
+    $this->freezeSecond();
+    $conversation = scStart();
+
+    scSlackEvent(scThreadReply($conversation, 'First answer'))->assertOk();
+    scSlackEvent(scThreadReply($conversation, 'Second answer'))->assertOk();
+
+    Exceptions::assertReportedCount(1);
+
+    $this->travel(SupportChat::BROADCAST_REPORT_SECONDS + 1)->seconds();
+    scSlackEvent(scThreadReply($conversation, 'Third answer'))->assertOk();
+
+    Exceptions::assertReportedCount(2);
 });
