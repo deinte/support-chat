@@ -14,7 +14,8 @@ final class Mrkdwn
 
     /**
      * Flatten a staff message to plain text: `<url|label>` becomes
-     * `label (url)`, mentions keep only their label, entities are decoded.
+     * `label (url)`, mentions keep only their label, entities are decoded
+     * and `:emoji:` names become the emoji itself.
      */
     public static function toPlainText(string $text): string
     {
@@ -33,7 +34,7 @@ final class Mrkdwn
         $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $text = (string) preg_replace('/[ \t]+\n/', "\n", $text);
 
-        return trim($text);
+        return trim(Emoji::toUnicode($text));
     }
 
     private static function stripMailto(string $target): string

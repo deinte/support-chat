@@ -331,7 +331,8 @@ Everything else is ignored: `message_changed`, `message_deleted`, `channel_join`
 the challenge. Slack retries are harmless: `(conversation, ts)` is unique. Requests are
 verified with the signing secret and refused (403) when older than five minutes.
 
-Staff text is flattened from mrkdwn to plain text. A reply of exactly `!close` closes the
+Staff text is flattened from mrkdwn to plain text, and Slack emoji names (`:tada:`,
+`:+1::skin-tone-3:`) become the emoji itself. Custom workspace emoji stay as written. A reply of exactly `!close` closes the
 conversation; the visitor's next message starts a new thread.
 
 ### App manifest

@@ -2,6 +2,13 @@
 
 All notable changes to `deinte/support-chat` are documented in this file.
 
+## 2.6.0 - 2026-12-16
+
+- Emoji in a Slack reply arrive as the emoji itself instead of `:tada:`. Slack writes every
+  emoji as its name; standard names and skin tones are now turned into Unicode before the
+  reply is stored, so the widget, the reply mail and the host app all show them. Custom
+  workspace emoji have no Unicode form and stay as written.
+
 ## 2.5.3 - 2026-12-11
 
 - A host config published before 2.4 has no `slack.presence` key, and its `slack` array

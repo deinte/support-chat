@@ -137,6 +137,25 @@ it('flattens bare links, mailto links and special mentions', function () {
         ->and(Mrkdwn::toPlainText('<@U123> hi'))->toBe('hi');
 });
 
+it('stores Slack emoji names as the emoji itself', function () {
+    scSlackEvent(scThreadReply($this->conversation, 'Gelukt :tada: :+1::skin-tone-3: :wave: :simple_smile:'));
+
+    expect(staffMessages($this->conversation))->toBe(['Gelukt 🎉 👍🏼 👋 🙂']);
+});
+
+it('turns emoji names into Unicode and leaves anything else alone', function (string $slack, string $expected) {
+    expect(Mrkdwn::toPlainText($slack))->toBe($expected);
+})->with([
+    'skin tone inside a zwj sequence' => [':man-raising-hand::skin-tone-2:', "🙋🏻\u{200D}♂️"],
+    'skin tone without a variation' => [':tada::skin-tone-4:', '🎉🏽'],
+    'flag' => [':flag-be:', '🇧🇪'],
+    'adjacent emoji' => [':heart::heart:', '❤️❤️'],
+    'custom workspace emoji' => [':spot-logo: ok', ':spot-logo: ok'],
+    'times and ratios' => ['Om 10:30:00 of 1:2', 'Om 10:30:00 of 1:2'],
+    'unknown name next to a known one' => [':nope::tada:', ':nope:🎉'],
+    'link with an emoji label' => ['<https://example.com|klik :point_right:>', 'klik 👉 (https://example.com)'],
+]);
+
 it('closes the conversation on the close command instead of storing it', function () {
     scSlackEvent(scThreadReply($this->conversation, '!close'))->assertOk();
 
