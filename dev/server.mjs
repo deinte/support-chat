@@ -280,6 +280,7 @@ const PAGES = {
     '/onboarding': { title: 'Onboarding', avoid: ['[data-wizard-bar]'], triggers: [] },
     '/evenement': { title: 'Evenement', avoid: ['[data-bottom-nav]'], triggers: [] },
     '/gasten': { title: 'Gasten', avoid: ['[data-bottom-nav]', '[data-guests-fab]'], triggers: [] },
+    '/berichten': { title: 'Berichten', avoid: [], triggers: [] },
 };
 
 function bootstrap(page, req, url) {

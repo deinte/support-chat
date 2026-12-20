@@ -1,0 +1,30 @@
+<style>
+    /* A full-height message thread: the messages scroll inside the column and the composer
+       stays at its foot without being fixed or sticky, and carries no avoid marker. The
+       bubble must still clear its field and send button. */
+    main:has([data-demo-thread]) { padding-bottom: 0; }
+    main:has([data-demo-thread]) .dev { display: none; }
+    [data-demo-thread] { display: flex; flex-direction: column; gap: 12px; height: calc(100dvh - 64px - 32px); padding-bottom: 16px; }
+    [data-demo-thread] .messages { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+    [data-demo-thread] .messages p { background: #fff; border-radius: 16px; padding: 12px 16px; max-width: 80%; }
+    [data-demo-thread] .messages p.mine { align-self: flex-end; background: #FFDFCD; }
+    [data-demo-thread] form { display: flex; gap: 8px; align-items: flex-end; background: #fff; border-radius: 16px; padding: 8px; }
+    [data-demo-thread] textarea { flex: 1; min-width: 0; height: 64px; resize: none; padding: 8px; }
+</style>
+<section data-demo-thread>
+    <h1 class="serif">Berichten</h1>
+    <div class="messages">
+        <p>Voor 4 personen zijn jullie zeker welkom op onze vaste locatie.</p>
+        <p>Hadden jullie al een datum in gedachten? Dan bekijk ik even of dit nog vrij is.</p>
+        <p class="mine">Krijgen de deelnemers hun parfum mee? Hoeveel ml?</p>
+        <p>Ja, iedereen neemt een flesje van 30 ml mee naar huis.</p>
+        <p class="mine">Top! En hoelang duurt de workshop?</p>
+        <p>Reken op ongeveer twee uur.</p>
+        <p class="mine">Kan het ook op een zaterdagnamiddag?</p>
+        <p>Zeker, de meeste zaterdagen zijn nog vrij.</p>
+    </div>
+    <form onsubmit="event.preventDefault()">
+        <textarea placeholder="Typ je bericht…" aria-label="Bericht"></textarea>
+        <button class="btn btn-action">Verstuur</button>
+    </form>
+</section>

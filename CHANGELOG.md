@@ -2,6 +2,15 @@
 
 All notable changes to `deinte/support-chat` are documented in this file.
 
+## 2.7.0 - 2026-12-20
+
+- The bubble no longer covers a button or field the visitor cannot scroll out from under
+  it, such as a message composer at the foot of a full-height page or the last button on
+  a page. It lifts above them without an `avoid` selector or `data-support-chat-avoid`.
+  Controls the visitor can scroll clear still pass under it, so the bubble does not jump
+  while the page scrolls. `avoid` matches that are not fixed or sticky now count by the
+  same rule instead of being ignored.
+
 ## 2.6.0 - 2026-12-16
 
 - Emoji in a Slack reply arrive as the emoji itself instead of `:tada:`. Slack writes every

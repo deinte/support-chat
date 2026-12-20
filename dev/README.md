@@ -14,7 +14,8 @@ package defaults stay neutral.
 
 Pages, one per host case: `/` (plain), `/prijzen` (proactive trigger, fixed pay bar on
 phones), `/onboarding` (fixed wizard bar on phones), `/evenement` (`[data-bottom-nav]`),
-`/gasten` (bottom nav plus a floating button). The header links use a stand-in for
+`/gasten` (bottom nav plus a floating button), `/berichten` (full-height thread whose
+composer sits at the foot without being fixed or marked). The header links use a stand-in for
 Livewire's `wire:navigate` (body swap, scripts re-run, `livewire:navigated`).
 
 The dev panel on every page, or these calls:

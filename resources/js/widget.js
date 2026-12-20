@@ -27,6 +27,8 @@
     const ROOT_SELECTOR = '[data-support-chat]';
     const CONFIG_SELECTOR = 'script[data-support-chat-config]';
     const MOBILE_QUERY = '(max-width: 639.98px)';
+    // Buttons and fields the bubble never covers once they come to rest (see place()).
+    const CONTROLS = 'button, input:not([type="hidden"]), select, textarea, [role="button"], [contenteditable="true"]';
     const STORAGE_PREFIX = 'support-chat:';
     const SVG_NS = 'http://www.w3.org/2000/svg';
     const URL_PATTERN = /\bhttps?:\/\/[^\s<>"']+/gi;
@@ -743,10 +745,13 @@
         const gap = isMobile() ? pos.bottomMobile : pos.bottom;
         let bottom = gap + el.probe.offsetHeight; // offset plus env(safe-area-inset-bottom)
 
-        // Lift above every visible avoid element that shares the bubble's column, starting
-        // with the lowest, until the bubble's spot is free.
+        // Lift above every visible avoid element and control that shares the bubble's
+        // column, starting with the lowest, until the bubble's spot is free. An in-flow
+        // match counts where it comes to rest once its scrollers are scrolled to the end:
+        // one the visitor can scroll clear of the bubble never lifts it, one that stays
+        // under it (a composer at the foot of the page) lifts it once, without jumping.
         const rects = [];
-        for (const selector of pos.avoid) {
+        for (const selector of [CONTROLS, ...pos.avoid]) {
             let nodes;
             try {
                 nodes = document.querySelectorAll(selector);
@@ -757,9 +762,11 @@
                 if (S.root.contains(node)) continue;
                 const rect = node.getBoundingClientRect();
                 if (rect.width < 1 || rect.height < 1 || rect.right <= bubble.left || rect.left >= bubble.right) continue;
+                if (rect.bottom <= 0 || rect.top >= viewport) continue;
                 const style = window.getComputedStyle(node);
-                if (style.visibility === 'hidden' || Number(style.opacity) === 0 || !(marked(node) || pinned(node))) continue;
-                rects.push(rect);
+                if (style.visibility === 'hidden' || Number(style.opacity) === 0) continue;
+                const shift = marked(node) ? 0 : restingShift(node);
+                rects.push(shift === 0 ? rect : { top: rect.top - shift, bottom: rect.bottom - shift });
             }
         }
         rects.sort((a, b) => b.bottom - a.bottom);
@@ -792,14 +799,19 @@
         return node.hasAttribute('data-support-chat-avoid');
     }
 
-    // Other matches only count when fixed or sticky: an in-flow match scrolls past the
-    // corner, and lifting for it would make the bubble jump while the page scrolls.
-    function pinned(node) {
-        for (let current = node; current && current !== document.body; current = current.parentElement) {
-            const position = window.getComputedStyle(current).position;
-            if (position === 'fixed' || position === 'sticky') return true;
+    // How far the node still moves up when every scroller around it, the page included, is
+    // scrolled to the end. A fixed or sticky node stays where it is (0).
+    function restingShift(node) {
+        let shift = 0;
+        for (let current = node.parentElement; current && current !== document.body && current !== document.documentElement; current = current.parentElement) {
+            const style = window.getComputedStyle(current);
+            if (style.position === 'fixed' || style.position === 'sticky') return 0;
+            if (/auto|scroll|overlay/.test(style.overflowY)) shift += Math.max(0, current.scrollHeight - current.scrollTop - current.clientHeight);
         }
-        return false;
+        if (/fixed|sticky/.test(window.getComputedStyle(node).position)) return 0;
+        const locked = [document.documentElement, document.body].some((root) => /hidden|clip/.test(window.getComputedStyle(root).overflowY));
+        const page = document.scrollingElement || document.documentElement;
+        return locked ? shift : shift + Math.max(0, page.scrollHeight - window.scrollY - window.innerHeight);
     }
 
     function trackViewport() {

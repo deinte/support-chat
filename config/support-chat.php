@@ -205,10 +205,11 @@ return [
     | Bubble position in pixels. `pages` overrides the defaults where `routes`
     | (route-name patterns) or `paths` (path patterns) match, e.g.
     | ['routes' => ['checkout.*'], 'bottom' => 96, 'avoid' => ['.sticky-cta']].
-    | The bubble lifts above fixed or sticky elements matching `avoid`, and
-    | above any element marked `data-support-chat-avoid`, even one in the flow
-    | (a composer at the foot of a full-height layout): mark only bars that
-    | stay put, or the bubble moves along while the page scrolls.
+    | The bubble lifts above fixed or sticky elements matching `avoid`, above
+    | any element marked `data-support-chat-avoid` (mark only bars that stay
+    | put, or the bubble moves along while the page scrolls), and above any
+    | match or button or field the visitor cannot scroll out of its corner,
+    | such as the last button on a page.
     */
     'position' => [
         'side' => 20,

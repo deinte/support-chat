@@ -488,11 +488,16 @@ Behaviour the widget must honour:
   floating card on larger ones. `env(safe-area-inset-*)` is respected. Nothing the widget
   renders may create horizontal overflow.
 - Bubble position: `position.bottom` / `bottom_mobile` (already resolved for this page)
-  plus the measured height of any visible element matching an `avoid` selector that
-  overlaps the bubble's corner, so fixed bottom bars are never covered. Only matches that
-  are `position: fixed` or `sticky` (or sit inside such an element) count: an in-flow
-  match scrolls past the corner, and lifting for it would make the bubble jump. Matches
-  are re-measured every second, so a bar that appears later is picked up. The safe-area
+  plus the measured height of any visible element matching an `avoid` selector, or any
+  button or field (`button`, `input`, `select`, `textarea`, `[role="button"]`,
+  `[contenteditable="true"]`), that overlaps the bubble's corner, so fixed bottom bars and
+  controls are never covered. A fixed or sticky match (or one inside such an element), or
+  one marked `data-support-chat-avoid`, counts where it is. Any other match counts where
+  it comes to rest once the page and every scroller around it are scrolled to the end: a
+  match the visitor can scroll clear of the bubble never lifts it, so the bubble does not
+  jump while the page scrolls, and one that stays in the corner (the last button on a
+  page, a composer at the foot of a full-height layout) lifts it once it is on screen.
+  Matches are re-measured every second, so a bar that appears later is picked up. The safe-area
   inset is added on top. The teaser sits above the bubble and the desktop panel above
   that, so both follow the lift.
 - Dialog semantics: `role="dialog"` with `aria-modal="true"`, labelled by `agent.name`, focus moves into the panel on open, Tab is
