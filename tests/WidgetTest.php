@@ -31,7 +31,7 @@ beforeEach(function () {
  * Render the component for a page. A synthetic request instead of a test route:
  * a host catch-all registered earlier would win over a route added here.
  */
-function scRenderWidget(string $uri, ?string $routeName = null, ?string $cookie = null): string
+function scRenderWidget(string $uri, ?string $routeName = null, ?string $cookie = null, string $tag = '<x-support-chat::widget />'): string
 {
     $request = Request::create(url($uri), 'GET', [], $cookie === null ? [] : [SupportChat::COOKIE => $cookie]);
     $route = (new Route(['GET'], ltrim(parse_url($uri, PHP_URL_PATH), '/'), fn () => null))->bind($request);
@@ -44,7 +44,7 @@ function scRenderWidget(string $uri, ?string $routeName = null, ?string $cookie 
     $request->setLaravelSession(app('session')->driver());
     app()->instance('request', $request);
 
-    return Blade::render('<x-support-chat::widget />');
+    return Blade::render($tag);
 }
 
 function scWidgetConfig(string $html): array
@@ -68,6 +68,7 @@ it('renders the root element, the bootstrap inside it and the deferred script, b
         ->and($config['stylesheet'])->toMatch('#/support-chat/assets/widget\.[a-f0-9]{16}\.css$#')
         ->and($config['csrf'])->not->toBe('')
         ->and($config['agent']['name'])->toBe('Support team')
+        ->and($config['stylesheets'])->toBe([])
         ->and($config['identified'])->toBeFalse()
         ->and($config['has_conversation'])->toBeFalse()
         ->and($config['open'])->toBeTrue()
@@ -76,7 +77,7 @@ it('renders the root element, the bootstrap inside it and the deferred script, b
         ->and($config['copy'])->not->toHaveKey('slack_anonymous')
         ->and($config['copy'])->not->toHaveKey('mail_subject')
         ->and(array_keys($config))->toBe([
-            'endpoints', 'stylesheet', 'agent', 'copy', 'quick_replies', 'privacy_url', 'limits', 'timing', 'broadcast',
+            'endpoints', 'stylesheet', 'stylesheets', 'agent', 'copy', 'quick_replies', 'privacy_url', 'limits', 'timing', 'broadcast',
             'proactive', 'csrf', 'availability', 'identified', 'has_conversation', 'unread', 'position', 'open', 'visible',
         ]);
 });
@@ -218,4 +219,15 @@ it('gives the widget the name and picture of a staff reply, never for a visitor 
 
     expect($messages[0])->author->toBe('visitor')->author_name->toBeNull()->author_avatar->toBeNull()
         ->and($messages[1])->author_name->toBe('Sam')->author_avatar->toBe('https://example.com/sam.png');
+});
+
+it('hands the widget the host stylesheets from the config and the tag, in that order', function () {
+    config(['support-chat.stylesheets' => ['/css/chat.css', '', 42]]);
+
+    $html = scRenderWidget('/sc-test/page', 'sc-test.page', tag: <<<'BLADE'
+        <x-support-chat::widget :stylesheets="['/css/holiday.css', '/css/chat.css']" />
+        BLADE);
+
+    expect(scWidgetConfig($html)['stylesheets'])->toBe(['/css/chat.css', '/css/holiday.css'])
+        ->and($html)->not->toContain('rel="stylesheet"');
 });

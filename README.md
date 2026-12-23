@@ -133,10 +133,37 @@ If your app adds CSRF exceptions by path, nothing is needed for them.
 | `position` | | `side 20, bottom 20, bottom_mobile 16` | Bubble offsets in px; `avoid` selectors of fixed bars to stay above (elements marked `data-support-chat-avoid` always count, fixed or not; buttons and fields that cannot be scrolled out of the bubble's corner count without a selector); `pages` overrides per route or path |
 | `proactive.*` | | see below | Proactive teasers |
 | `theme` | | `[]` | `['primary' => '#4A1F3D']` becomes `--sc-primary: #4A1F3D` on the widget root |
+| `stylesheets` | | `[]` | URLs of host stylesheets loaded inside the widget after its own CSS (see [Restyling](#restyling)) |
 
 Theme variable names and the copy keys the widget reads are listed in
 [`docs/architecture.md`](docs/architecture.md#theme-variables). English and Dutch defaults
 ship with the package; publish the lang files or use `copy` to change them.
+
+## Restyling
+
+The widget renders in a shadow root, so page CSS cannot reach it. Theme variables
+(`theme`) cover colours, fonts, radii and the like. For anything else, hand the widget
+your own stylesheets; they load inside the shadow root after the widget's CSS, so your
+rules win at equal specificity:
+
+```blade
+<x-support-chat::widget :stylesheets="[Vite::asset('resources/css/support-chat.css')]" />
+```
+
+or `'stylesheets' => ['/css/support-chat.css']` in the config. A stylesheet that fails to
+load is skipped. Class names are the widget's internal markup (`sc-*`) and may change
+between minor versions; `sc-face--agent` marks the team avatar in the header, the bubble
+and the greeting, apart from staff faces on replies. For example, a seasonal hat:
+
+```css
+.sc-face--agent::after {
+    content: '';
+    position: absolute;
+    inset: -25%;
+    background: url('/img/hat.svg') center / contain no-repeat;
+    pointer-events: none;
+}
+```
 
 ## Contracts
 

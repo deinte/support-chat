@@ -238,4 +238,11 @@ return [
     */
     'theme' => [],
 
+    /*
+    | URLs of your own stylesheets, loaded inside the widget's shadow root after
+    | its own CSS, for anything the theme variables cannot do. The widget tag
+    | takes more: <x-support-chat::widget :stylesheets="[...]" />.
+    */
+    'stylesheets' => [],
+
 ];

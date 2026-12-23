@@ -39,8 +39,14 @@ final class Widget extends Component
      * @param  string|null  $echoScript  URL of a module script that sets `window.Echo`; the
      *                                   widget loads it once there is a conversation to follow.
      *                                   Falls back to `support-chat.broadcast.script`.
+     * @param  array<int, string>|null  $stylesheets  URLs of host stylesheets loaded inside the
+     *                                                widget after its own, to restyle it. Added
+     *                                                after `support-chat.stylesheets`.
      */
-    public function __construct(public readonly ?string $echoScript = null) {}
+    public function __construct(
+        public readonly ?string $echoScript = null,
+        public readonly ?array $stylesheets = null,
+    ) {}
 
     public function shouldRender(): bool
     {
@@ -132,6 +138,7 @@ final class Widget extends Component
                 'proactive' => route('support-chat.proactive'),
             ],
             'stylesheet' => SupportChat::assetUrl('css'),
+            'stylesheets' => $this->hostStylesheets(),
             'agent' => [
                 'name' => (string) (config('support-chat.agent.name') ?? ''),
                 'role' => (string) (config('support-chat.agent.role') ?? ''),
@@ -159,6 +166,16 @@ final class Widget extends Component
                 'dismiss_days' => (int) config('support-chat.proactive.dismiss_days', 30),
             ],
         ];
+    }
+
+    /** @return array<int, string> */
+    private function hostStylesheets(): array
+    {
+        return collect([...(array) config('support-chat.stylesheets', []), ...($this->stylesheets ?? [])])
+            ->filter(fn ($url) => is_string($url) && $url !== '')
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /** @return array{side: int, bottom: int, bottom_mobile: int, avoid: array<int, string>} */

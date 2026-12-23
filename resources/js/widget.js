@@ -99,7 +99,7 @@
         inflight: null,
         echo: null,
         echoScript: null,
-        sheet: null,
+        sheets: null, // constructable copies of the stylesheets, for flash-free re-mounts
         nodes: new Map(),
         bottomPx: '',
     };
@@ -167,6 +167,7 @@
             endpoints: isObject(c.endpoints) ? c.endpoints : {},
             csrf: text(c.csrf),
             stylesheet: text(c.stylesheet),
+            stylesheets: list(c.stylesheets).map(text).filter(Boolean),
             agent: { name: text(agent.name), role: text(agent.role), avatar: text(agent.avatar) },
             availability: text(c.availability) || 'unknown',
             identified: c.identified === true,
@@ -841,7 +842,8 @@
         }
         return h(
             'span',
-            { class: 'sc-face', 'aria-hidden': 'true' },
+            // `sc-face--agent` marks the team avatar (header, bubble, greeting), for host stylesheets.
+            { class: person ? 'sc-face' : 'sc-face sc-face--agent', 'aria-hidden': 'true' },
             avatar,
             h('span', { class: 'sc-dot', 'data-dot': true, hidden: true }),
             withBadge ? h('span', { class: 'sc-badge', hidden: true }) : null,
@@ -1030,28 +1032,38 @@
             window.setTimeout(() => el.wrap.classList.remove('sc--still'), 400);
         };
 
-        if (S.sheet) {
-            shadow.adoptedStyleSheets = [S.sheet];
+        if (S.sheets) {
+            shadow.adoptedStyleSheets = S.sheets;
             reveal();
         } else if (c.stylesheet) {
-            // The stylesheet must live inside the shadow root. After the first load it is
-            // turned into a constructable sheet so re-mounts render without a flash.
-            const link = h('link', { rel: 'stylesheet', href: c.stylesheet });
-            link.addEventListener(
-                'load',
-                () => {
-                    try {
-                        const sheet = new CSSStyleSheet();
-                        sheet.replaceSync(Array.from(link.sheet.cssRules, (rule) => rule.cssText).join('\n'));
-                        S.sheet = sheet;
-                    } catch {
-                        /* cross-origin stylesheet: re-mounts load the link again */
-                    }
-                    reveal();
-                },
-                { once: true },
+            // The stylesheets must live inside the shadow root: the widget's own first, then
+            // the host's, so host rules win at equal specificity. After the first load they
+            // are turned into constructable sheets so re-mounts render without a flash.
+            const links = [c.stylesheet, ...c.stylesheets].map((href) => h('link', { rel: 'stylesheet', href }));
+            const loads = links.map(
+                (link) =>
+                    new Promise((resolve) => {
+                        link.addEventListener('load', () => resolve(true), { once: true });
+                        link.addEventListener('error', () => resolve(false), { once: true });
+                    }),
             );
-            shadow.prepend(link);
+            shadow.prepend(...links);
+            Promise.all(loads).then((loaded) => {
+                // A host stylesheet that fails is skipped; without its own the widget stays hidden.
+                if (!loaded[0]) return;
+                try {
+                    S.sheets = links
+                        .filter((link, index) => loaded[index])
+                        .map((link) => {
+                            const sheet = new CSSStyleSheet();
+                            sheet.replaceSync(Array.from(link.sheet.cssRules, (rule) => rule.cssText).join('\n'));
+                            return sheet;
+                        });
+                } catch {
+                    /* cross-origin stylesheet: re-mounts load the links again */
+                }
+                reveal();
+            });
         }
         // Without a stylesheet the widget stays hidden rather than render unstyled.
     }

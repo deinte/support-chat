@@ -387,6 +387,7 @@ the root element):
   "endpoints": { "conversation": "", "messages": "", "read": "", "email": "", "proactive": "" },
   "csrf": "",
   "stylesheet": "",
+  "stylesheets": [""],
   "agent": { "name": "", "role": "", "avatar": "" },
   "availability": "online",
   "identified": false,
@@ -408,7 +409,9 @@ The server resolves everything page-specific before rendering: only the triggers
 position offsets that match the current route or path are sent, and triggers an identified
 user has dismissed or exhausted are left out. `open` is true when the URL carries
 `?support-chat=open`; the widget removes that parameter with `history.replaceState`.
-`stylesheet` is the hashed `asset` URL of `widget.{hash}.css`. Before the first fetch the
+`stylesheet` is the hashed `asset` URL of `widget.{hash}.css`; `stylesheets` are the host's
+own (config `stylesheets`, then the tag's `:stylesheets`), loaded after it inside the shadow
+root so they can restyle the widget. A host stylesheet that fails to load is skipped. Before the first fetch the
 widget trusts `has_conversation` and `unread` for the bubble badge; every `GET
 conversation` response then replaces them (and `availability`). `server_time` gives the
 widget its clock offset, so the reply-window check does not depend on the visitor's clock.

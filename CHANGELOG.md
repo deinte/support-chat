@@ -2,6 +2,14 @@
 
 All notable changes to `deinte/support-chat` are documented in this file.
 
+## 2.8.0 - 2026-12-23
+
+- Host stylesheets: `stylesheets` in the config, or `:stylesheets` on the widget tag, loads
+  your own CSS inside the widget's shadow root after its own, for changes the theme
+  variables cannot make. See "Restyling" in the README.
+- The team avatar carries `sc-face--agent`, so host CSS can style it apart from the staff
+  faces on replies.
+
 ## 2.7.0 - 2026-12-20
 
 - The bubble no longer covers a button or field the visitor cannot scroll out from under
