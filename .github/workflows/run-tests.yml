@@ -1,24 +1,16 @@
-# Disabled for now because of GitHub CI minute costs: this only runs when started by hand.
-# To re-enable it, uncomment the pull_request and push triggers below.
+# Runs on pull requests only, not on pushes, to save CI minutes. Can also be started by hand.
 
 name: run-tests
 
 on:
   workflow_dispatch:
-  # pull_request:
-  #   branches: [main]
-  #   paths-ignore:
-  #     - '**.md'
-  #     - 'docs/**'
-  #     - 'dev/**'
-  #     - 'LICENSE*'
-  # push:
-  #   branches: [main]
-  #   paths-ignore:
-  #     - '**.md'
-  #     - 'docs/**'
-  #     - 'dev/**'
-  #     - 'LICENSE*'
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'dev/**'
+      - 'LICENSE*'
 
 permissions:
   contents: read
@@ -29,8 +21,10 @@ concurrency:
 
 jobs:
   checks:
+    # Drafts are skipped until they are marked ready for review.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
 
     steps:
       - uses: actions/checkout@v4

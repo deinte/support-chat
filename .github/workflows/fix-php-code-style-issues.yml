@@ -1,46 +1,32 @@
-# Disabled for now because of GitHub CI minute costs: this only runs when started by hand.
-# To re-enable it, uncomment the pull_request and push triggers below.
+# Runs on pull requests only, not on pushes, to save CI minutes. Can also be started by hand.
 # It commits the fixes to the branch it runs on.
 
 name: Fix PHP code style issues
 
 on:
   workflow_dispatch:
-  # pull_request:
-  #   branches: [main]
-  #   paths-ignore:
-  #     - '**.md'
-  #     - 'docs/**'
-  #     - 'dev/**'
-  #     - 'LICENSE*'
-  #     - 'resources/css/**'
-  #     - 'resources/fonts/**'
-  #     - 'resources/js/**'
-  # push:
-  #   branches: [main]
-  #   paths-ignore:
-  #     - '**.md'
-  #     - 'docs/**'
-  #     - 'dev/**'
-  #     - 'LICENSE*'
-  #     - 'resources/css/**'
-  #     - 'resources/fonts/**'
-  #     - 'resources/js/**'
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '**.php'
 
 permissions:
   contents: write
 
-# Not cancelled midway, because this workflow pushes a commit.
+# Safe to cancel: a run for an older commit could no longer push its fixes anyway.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   php-code-styling:
+    # Drafts are skipped until they are marked ready for review.
     # A pull request from a fork gets a read-only token, so the push would fail.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      github.event_name != 'pull_request' ||
+      (!github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 3
 
     steps:
       - uses: actions/checkout@v4
