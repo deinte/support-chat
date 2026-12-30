@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 5
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The runner's own Node is enough for a syntax check.
       - run: node --check resources/js/widget.js
