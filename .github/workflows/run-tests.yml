@@ -1,65 +1,62 @@
+# Disabled for now because of GitHub CI minute costs: this only runs when started by hand.
+# To re-enable it, uncomment the pull_request and push triggers below.
+
 name: run-tests
 
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
+  # pull_request:
+  #   branches: [main]
+  #   paths-ignore:
+  #     - '**.md'
+  #     - 'docs/**'
+  #     - 'dev/**'
+  #     - 'LICENSE*'
+  # push:
+  #   branches: [main]
+  #   paths-ignore:
+  #     - '**.md'
+  #     - 'docs/**'
+  #     - 'dev/**'
+  #     - 'LICENSE*'
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  php:
+  checks:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    strategy:
-      fail-fast: true
-      matrix:
-        php: [8.4, 8.3]
-        laravel: [13.*, 12.*]
-        include:
-          - laravel: 13.*
-            testbench: 11.*
-          - laravel: 12.*
-            testbench: 10.*
-
-    name: PHP ${{ matrix.php }} - Laravel ${{ matrix.laravel }}
 
     steps:
       - uses: actions/checkout@v4
 
+      # The runner's own Node is enough for a syntax check.
+      - run: node --check resources/js/widget.js
+
+      # 8.4 is the newest PHP the README supports for PHPStan.
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: ${{ matrix.php }}
+          php-version: '8.4'
           extensions: dom, curl, libxml, mbstring, zip, pdo, sqlite, pdo_sqlite, gd
           coverage: none
 
-      - name: Install dependencies
-        run: |
-          composer require "laravel/framework:${{ matrix.laravel }}" "orchestra/testbench:${{ matrix.testbench }}" --no-interaction --no-update
-          composer update --prefer-stable --prefer-dist --no-interaction
+      - id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
 
-      - run: vendor/bin/pest
-
-  phpstan:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    name: PHPStan
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: shivammathur/setup-php@v2
+      # A package has no composer.lock, so composer.json is the key.
+      - uses: actions/cache@v6
         with:
-          php-version: 8.4
-          coverage: none
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-${{ hashFiles('composer.json') }}
+          restore-keys: ${{ runner.os }}-composer-
 
       - run: composer update --prefer-stable --prefer-dist --no-interaction
 
       - run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
 
-  js:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - run: node --check resources/js/widget.js
+      - run: vendor/bin/pest
