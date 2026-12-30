@@ -1,22 +1,52 @@
+# Disabled for now because of GitHub CI minute costs: this only runs when started by hand.
+# To re-enable it, uncomment the pull_request and push triggers below.
+# It commits the fixes to the branch it runs on.
+
 name: Fix PHP code style issues
 
 on:
-  push:
-    paths:
-      - '**.php'
+  workflow_dispatch:
+  # pull_request:
+  #   branches: [main]
+  #   paths-ignore:
+  #     - '**.md'
+  #     - 'docs/**'
+  #     - 'dev/**'
+  #     - 'LICENSE*'
+  #     - 'resources/css/**'
+  #     - 'resources/fonts/**'
+  #     - 'resources/js/**'
+  # push:
+  #   branches: [main]
+  #   paths-ignore:
+  #     - '**.md'
+  #     - 'docs/**'
+  #     - 'dev/**'
+  #     - 'LICENSE*'
+  #     - 'resources/css/**'
+  #     - 'resources/fonts/**'
+  #     - 'resources/js/**'
 
 permissions:
   contents: write
 
+# Not cancelled midway, because this workflow pushes a commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   php-code-styling:
+    # A pull request from a fork gets a read-only token, so the push would fail.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.head_ref }}
+          # head_ref is only set on pull requests.
+          ref: ${{ github.head_ref || github.ref_name }}
 
       - name: Fix PHP code style issues
         uses: aglipanci/laravel-pint-action@2.6
